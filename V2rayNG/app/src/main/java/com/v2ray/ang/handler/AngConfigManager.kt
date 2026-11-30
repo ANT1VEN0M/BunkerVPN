@@ -841,6 +841,13 @@ object AngConfigManager {
         val mirrors = mutableListOf<String>()
         val cleanUrl = primaryUrl.trim()
 
+        if (cleanUrl.contains("hub.mos.ru") && cleanUrl.contains("/-/blob/")) {
+            val rawMosUrl = cleanUrl.replace("/-/blob/", "/-/raw/")
+            mirrors.add(rawMosUrl)
+            mirrors.add(cleanUrl)
+            return mirrors
+        }
+
         val bunkerSubFiles = listOf(
             "gold_b64.txt", "gold.txt",
             "mix_b64.txt", "bs_b64.txt", "factory_b64.txt",

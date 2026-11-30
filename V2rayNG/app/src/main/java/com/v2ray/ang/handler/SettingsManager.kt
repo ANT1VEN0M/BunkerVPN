@@ -280,13 +280,7 @@ object SettingsManager {
      */
     fun restoreDefaultSubscriptions() {
         val defaultIds = listOf(
-            DEFAULT_SUBSCRIPTION_ID,
-            AppConfig.BUNKER_WHITELIST_SUB_ID,
-            AppConfig.BUNKER_FACTORY_SUB_ID,
-            AppConfig.BUNKER_TURBO_SUB_ID,
-            AppConfig.BUNKER_YOUTUBE_SUB_ID,
-            AppConfig.BUNKER_TG_SOS_SUB_ID,
-            AppConfig.BUNKER_DISCORD_SUB_ID
+            DEFAULT_SUBSCRIPTION_ID
         )
         for (id in defaultIds) {
             MmkvManager.encodeSettings("user_deleted_sub_$id", false)
@@ -627,238 +621,50 @@ object SettingsManager {
     }
 
     /**
-     * Ensures the default subscription exists for ungrouped servers.
-     * This subscription is used internally to store servers without a subscription.
-     * Made public for migration in SettingsManager.
+     * Ensures only the single official MosHub subscription exists.
+     * All legacy built-in subscriptions are purged on upgrade/launch.
      */
     private fun ensureDefaultSubscription() {
-        val deletedDefault = MmkvManager.decodeSettingsBool("user_deleted_sub_" + DEFAULT_SUBSCRIPTION_ID, false)
+        val legacySubIds = listOf(
+            "__bunker_sub_whitelist__",
+            "__bunker_sub_factory__",
+            "__bunker_sub_turbo__",
+            "__bunker_sub_youtube__",
+            "__bunker_sub_tg_sos__",
+            "__bunker_sub_discord__",
+            "__bunker_sub_gold__"
+        )
+        for (legacyId in legacySubIds) {
+            MmkvManager.removeSubscription(legacyId)
+        }
+
         val existingDefault = decodeSubscription(DEFAULT_SUBSCRIPTION_ID)
         if (existingDefault == null) {
-            if (!deletedDefault) {
-                val defaultSub = SubscriptionItem(
-                    remarks = "Микс",
-                    url = AppConfig.BUNKER_DEFAULT_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(DEFAULT_SUBSCRIPTION_ID, defaultSub)
+            val defaultSub = SubscriptionItem(
+                remarks = "Бункер МИКС",
+                url = AppConfig.BUNKER_DEFAULT_SUB_URL,
+                enabled = true,
+                autoUpdate = true,
+                allowInsecureUrl = true
+            )
+            encodeSubscription(DEFAULT_SUBSCRIPTION_ID, defaultSub)
 
-                // Move to the top
-                val subsList = decodeSubsList()
-                if (subsList.moveItem(subsList.lastIndex, 0)) {
-                    MmkvManager.encodeSubsList(subsList)
-                }
+            val subsList = decodeSubsList()
+            if (subsList.moveItem(subsList.lastIndex, 0)) {
+                MmkvManager.encodeSubsList(subsList)
             }
         } else {
             var updated = false
-            if (existingDefault.url.contains("hub.mos.ru") || existingDefault.url.contains("@latest") || existingDefault.url.contains("jsdelivr.net") || existingDefault.url != AppConfig.BUNKER_DEFAULT_SUB_URL) {
+            if (existingDefault.url != AppConfig.BUNKER_DEFAULT_SUB_URL) {
                 existingDefault.url = AppConfig.BUNKER_DEFAULT_SUB_URL
                 updated = true
             }
-            if (existingDefault.remarks.contains("Бункер") || existingDefault.remarks.contains("🌍")) {
-                existingDefault.remarks = "Микс"
+            if (existingDefault.remarks != "Бункер МИКС") {
+                existingDefault.remarks = "Бункер МИКС"
                 updated = true
             }
             if (updated) {
                 encodeSubscription(DEFAULT_SUBSCRIPTION_ID, existingDefault)
-            }
-        }
-
-        val deletedWL = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_WHITELIST_SUB_ID, false)
-        val existingWL = decodeSubscription(AppConfig.BUNKER_WHITELIST_SUB_ID)
-        if (existingWL == null) {
-            if (!deletedWL) {
-                val whiteListSub = SubscriptionItem(
-                    remarks = "РФ / Банки (Белый список)",
-                    url = AppConfig.BUNKER_WHITELIST_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_WHITELIST_SUB_ID, whiteListSub)
-            }
-        } else {
-            var updated = false
-            if (existingWL.url.contains("hub.mos.ru") || existingWL.url.contains("@latest") || existingWL.url.contains("jsdelivr.net") || existingWL.url != AppConfig.BUNKER_WHITELIST_SUB_URL) {
-                existingWL.url = AppConfig.BUNKER_WHITELIST_SUB_URL
-                updated = true
-            }
-            if (existingWL.remarks == "Белый список" || existingWL.remarks.contains("Бункер") || existingWL.remarks.contains("🛡")) {
-                existingWL.remarks = "РФ / Банки (Белый список)"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_WHITELIST_SUB_ID, existingWL)
-            }
-        }
-
-        val deletedFactory = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_FACTORY_SUB_ID, false)
-        val existingFactory = decodeSubscription(AppConfig.BUNKER_FACTORY_SUB_ID)
-        if (existingFactory == null) {
-            if (!deletedFactory) {
-                val factorySub = SubscriptionItem(
-                    remarks = "Завод 443/53",
-                    url = AppConfig.BUNKER_FACTORY_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_FACTORY_SUB_ID, factorySub)
-            }
-        } else {
-            var updated = false
-            if (existingFactory.url.contains("@latest") || existingFactory.url.contains("jsdelivr.net") || existingFactory.url != AppConfig.BUNKER_FACTORY_SUB_URL) {
-                existingFactory.url = AppConfig.BUNKER_FACTORY_SUB_URL
-                updated = true
-            }
-            if (existingFactory.remarks.contains("Бункер") || existingFactory.remarks.contains("🏭")) {
-                existingFactory.remarks = "Завод 443/53"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_FACTORY_SUB_ID, existingFactory)
-            }
-        }
-
-        val deletedTurbo = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_TURBO_SUB_ID, false)
-        val existingTurbo = decodeSubscription(AppConfig.BUNKER_TURBO_SUB_ID)
-        if (existingTurbo == null) {
-            if (!deletedTurbo) {
-                val turboSub = SubscriptionItem(
-                    remarks = "Турбо",
-                    url = AppConfig.BUNKER_TURBO_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_TURBO_SUB_ID, turboSub)
-            }
-        } else {
-            var updated = false
-            if (existingTurbo.url.contains("@latest") || existingTurbo.url.contains("jsdelivr.net") || existingTurbo.url != AppConfig.BUNKER_TURBO_SUB_URL) {
-                existingTurbo.url = AppConfig.BUNKER_TURBO_SUB_URL
-                updated = true
-            }
-            if (existingTurbo.remarks.contains("Бункер") || existingTurbo.remarks.contains("⚡")) {
-                existingTurbo.remarks = "Турбо"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_TURBO_SUB_ID, existingTurbo)
-            }
-        }
-
-        val deletedYt = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_YOUTUBE_SUB_ID, false)
-        val existingYt = decodeSubscription(AppConfig.BUNKER_YOUTUBE_SUB_ID)
-        if (existingYt == null) {
-            if (!deletedYt) {
-                val ytSub = SubscriptionItem(
-                    remarks = "YouTube 4K",
-                    url = AppConfig.BUNKER_YOUTUBE_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_YOUTUBE_SUB_ID, ytSub)
-            }
-        } else {
-            var updated = false
-            if (existingYt.url != AppConfig.BUNKER_YOUTUBE_SUB_URL) {
-                existingYt.url = AppConfig.BUNKER_YOUTUBE_SUB_URL
-                updated = true
-            }
-            if (existingYt.remarks.contains("Бункер") || existingYt.remarks != "YouTube 4K") {
-                existingYt.remarks = "YouTube 4K"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_YOUTUBE_SUB_ID, existingYt)
-            }
-        }
-
-        val deletedTg = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_TG_SOS_SUB_ID, false)
-        val existingTg = decodeSubscription(AppConfig.BUNKER_TG_SOS_SUB_ID)
-        if (existingTg == null) {
-            if (!deletedTg) {
-                val tgSosSub = SubscriptionItem(
-                    remarks = "Telegram SOS",
-                    url = AppConfig.BUNKER_TG_SOS_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_TG_SOS_SUB_ID, tgSosSub)
-            }
-        } else {
-            var updated = false
-            if (existingTg.url.contains("@latest") || existingTg.url.contains("jsdelivr.net") || existingTg.url != AppConfig.BUNKER_TG_SOS_SUB_URL) {
-                existingTg.url = AppConfig.BUNKER_TG_SOS_SUB_URL
-                updated = true
-            }
-            if (existingTg.remarks.contains("Бункер") || existingTg.remarks.contains("💬")) {
-                existingTg.remarks = "Telegram SOS"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_TG_SOS_SUB_ID, existingTg)
-            }
-        }
-
-        val deletedDiscord = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_DISCORD_SUB_ID, false)
-        val existingDiscord = decodeSubscription(AppConfig.BUNKER_DISCORD_SUB_ID)
-        if (existingDiscord == null) {
-            if (!deletedDiscord) {
-                val discordSub = SubscriptionItem(
-                    remarks = "Discord / Игры",
-                    url = AppConfig.BUNKER_DISCORD_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_DISCORD_SUB_ID, discordSub)
-            }
-        } else {
-            var updated = false
-            if (existingDiscord.url.contains("@latest") || existingDiscord.url.contains("jsdelivr.net") || existingDiscord.url != AppConfig.BUNKER_DISCORD_SUB_URL) {
-                existingDiscord.url = AppConfig.BUNKER_DISCORD_SUB_URL
-                updated = true
-            }
-            if (existingDiscord.remarks.contains("Бункер") || existingDiscord.remarks.contains("🎮")) {
-                existingDiscord.remarks = "Discord / Игры"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_DISCORD_SUB_ID, existingDiscord)
-            }
-        }
-
-        val deletedGold = MmkvManager.decodeSettingsBool("user_deleted_sub_" + AppConfig.BUNKER_GOLD_SUB_ID, false)
-        val existingGold = decodeSubscription(AppConfig.BUNKER_GOLD_SUB_ID)
-        if (existingGold == null) {
-            if (!deletedGold) {
-                val goldSub = SubscriptionItem(
-                    remarks = "👑 Золотая Выборка",
-                    url = AppConfig.BUNKER_GOLD_SUB_URL,
-                    enabled = true,
-                    autoUpdate = true,
-                    allowInsecureUrl = true
-                )
-                encodeSubscription(AppConfig.BUNKER_GOLD_SUB_ID, goldSub)
-            }
-        } else {
-            var updated = false
-            if (existingGold.url != AppConfig.BUNKER_GOLD_SUB_URL) {
-                existingGold.url = AppConfig.BUNKER_GOLD_SUB_URL
-                updated = true
-            }
-            if (existingGold.remarks != "👑 Золотая Выборка") {
-                existingGold.remarks = "👑 Золотая Выборка"
-                updated = true
-            }
-            if (updated) {
-                encodeSubscription(AppConfig.BUNKER_GOLD_SUB_ID, existingGold)
             }
         }
     }
