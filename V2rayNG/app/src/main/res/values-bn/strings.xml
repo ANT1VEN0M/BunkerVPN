@@ -576,4 +576,6 @@
     <string name="sub_info_unlimited">সীমাহীন</string>
 
     <string name="title_pref_custom_theme">Custom Wallpaper &amp; Theme 🎨</string>
+    <string name="bunker_btn_auto">স্বয়ংক্রিয় নির্বাচন</string>
+    <string name="bunker_easy_return">সহজ মোড</string>
 </resources>
