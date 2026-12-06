@@ -81,14 +81,11 @@ jobs:
           curl -L -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
         fi
 
-    - name: Prepare Signing Keystore
+    - name: Verify release signing keystore
       run: |
-        if [ ! -f "${{ github.workspace }}/keystore/bunker.jks" ]; then
-          mkdir -p ${{ github.workspace }}/keystore
-          keytool -genkeypair -v -keystore ${{ github.workspace }}/keystore/bunker.jks \
-            -alias bunker -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass bunker123 -keypass bunker123 \
-            -dname "CN=BunkerVPN, OU=Bunker, O=BunkerKota, L=Bunker, ST=Bunker, C=RU"
+        if [ ! -s "${{ github.workspace }}/keystore/bunker.jks" ]; then
+          echo "::error::Release signing keystore is missing. Refusing to generate a replacement key and break update compatibility."
+          exit 1
         fi
 
     - name: Build APK with Gradle
