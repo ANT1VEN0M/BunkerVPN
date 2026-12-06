@@ -42,8 +42,9 @@ object SubscriptionUpdater {
                 ExistingPeriodicWorkPolicy.KEEP
             }
 
+        // Reconcile every saved subscription, not only enabled ones. Otherwise a
+        // previously scheduled periodic task can survive a disabled subscription.
         MmkvManager.decodeSubscriptions()
-            .filter { it.subscription.autoUpdate && it.subscription.url.isNotEmpty() }
             .forEach { sub ->
                 scheduleOne(
                     context = context,
@@ -109,7 +110,8 @@ object SubscriptionUpdater {
         }
 
         if (subItem.url.isEmpty()) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty for ${subItem.remarks}, skip")
+            cancelOne(context, subId)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty for ${subItem.remarks}, cancelled stale task")
             return
         }
 
