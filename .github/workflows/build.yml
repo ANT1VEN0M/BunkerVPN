@@ -133,7 +133,6 @@ jobs:
           ---
           💬 Чат сообщества: https://t.me/BUNKER_K0TA
           📢 Канал Бункера: https://t.me/BUNKER_KOTA
-          🤖 Telegram Бот: @BunkerCatOSBot
           👑 Создатель: @k0tlux
         files: |
           dist/BunkerVPN-arm64-v8a.apk
