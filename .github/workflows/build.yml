@@ -89,27 +89,12 @@ jobs:
           curl -L -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
         fi
 
-    - name: Prepare private release signing key
-      env:
-        BUNKER_VPN_KEYSTORE_BASE64: ${{ secrets.BUNKER_VPN_KEYSTORE_BASE64 }}
-        BUNKER_VPN_STORE_PASSWORD: ${{ secrets.BUNKER_VPN_STORE_PASSWORD }}
-        BUNKER_VPN_KEY_ALIAS: ${{ secrets.BUNKER_VPN_KEY_ALIAS }}
-        BUNKER_VPN_KEY_PASSWORD: ${{ secrets.BUNKER_VPN_KEY_PASSWORD }}
+    - name: Verify release signing keystore
       run: |
-        for name in BUNKER_VPN_KEYSTORE_BASE64 BUNKER_VPN_STORE_PASSWORD BUNKER_VPN_KEY_ALIAS BUNKER_VPN_KEY_PASSWORD; do
-          if [ -z "${!name}" ]; then
-            echo "::error::Missing GitHub Actions secret: $name"
-            exit 1
-          fi
-        done
-        KEY_DIR="$RUNNER_TEMP/bunker-signing"
-        mkdir -p "$KEY_DIR"
-        printf '%s' "$BUNKER_VPN_KEYSTORE_BASE64" | base64 --decode > "$KEY_DIR/bunker.jks"
-        test -s "$KEY_DIR/bunker.jks"
-        echo "BUNKER_VPN_KEYSTORE_PATH=$KEY_DIR/bunker.jks" >> "$GITHUB_ENV"
-        echo "BUNKER_VPN_STORE_PASSWORD=$BUNKER_VPN_STORE_PASSWORD" >> "$GITHUB_ENV"
-        echo "BUNKER_VPN_KEY_ALIAS=$BUNKER_VPN_KEY_ALIAS" >> "$GITHUB_ENV"
-        echo "BUNKER_VPN_KEY_PASSWORD=$BUNKER_VPN_KEY_PASSWORD" >> "$GITHUB_ENV"
+        if [ ! -s "${{ github.workspace }}/keystore/bunker.jks" ]; then
+          echo "::error::Release signing keystore is missing. Refusing to generate a replacement key and break update compatibility."
+          exit 1
+        fi
 
     - name: Build APK with Gradle
       run: |
@@ -117,10 +102,10 @@ jobs:
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
         ./gradlew assemblePlaystoreRelease \
-          -Pandroid.injected.signing.store.file="$BUNKER_VPN_KEYSTORE_PATH" \
-          -Pandroid.injected.signing.store.password="$BUNKER_VPN_STORE_PASSWORD" \
-          -Pandroid.injected.signing.key.alias="$BUNKER_VPN_KEY_ALIAS" \
-          -Pandroid.injected.signing.key.password="$BUNKER_VPN_KEY_PASSWORD"
+          -Pandroid.injected.signing.store.file=${{ github.workspace }}/keystore/bunker.jks \
+          -Pandroid.injected.signing.store.password=bunker123 \
+          -Pandroid.injected.signing.key.alias=bunker \
+          -Pandroid.injected.signing.key.password=bunker123
 
     - name: Prepare Dist
       run: |
