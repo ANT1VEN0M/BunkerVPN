@@ -1,7 +1,7 @@
 {
-  "version": "1.4.9",
-  "versionCode": 1049,
-  "tagName": "v1.4.9",
-  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-arm64-v8a.apk",
-  "releaseNotes": "⚡ BunkerVPN v1.4.9: Внедрен мульти-зеркальный загрузчик обновлений (ghfast, ghproxy, jsdelivr) с авто-обходом блокировок GitHub в РФ (In-App обновление скачивается мгновенно даже с отключенным VPN!); 1-Click авто-подключение по кнопке запуска; переименован каталог «РФ / Банки (Белый список)»."
+  "version": "1.4.10",
+  "versionCode": 1050,
+  "tagName": "v1.4.10",
+  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.10/BunkerVPN-arm64-v8a.apk",
+  "releaseNotes": "⚡ BunkerVPN v1.4.10: Исправлена обработка отключённых подписок — старые фоновые задачи автообновления теперь отменяются. Улучшена надёжность планировщика обновлений."
 }
