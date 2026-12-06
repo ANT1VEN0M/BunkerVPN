@@ -61,12 +61,7 @@ internal fun BunkerEasyHomeScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(Modifier.height(22.dp))
-            Image(
-                painter = painterResource(R.drawable.bunker_easy_cat),
-                contentDescription = null,
-                modifier = Modifier.size(230.dp)
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = if (isRunning) stringResource(R.string.bunker_hero_status_active)
                 else if (isTesting) stringResource(R.string.connection_test_testing)
