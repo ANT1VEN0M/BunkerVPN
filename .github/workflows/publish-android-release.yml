@@ -1,0 +1,79 @@
+name: Publish BunkerVPN Android Release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/publish-android-release.yml"
+  workflow_run:
+    workflows: ["Build Bunker VPN APK"]
+    types: [ completed ]
+    branches: [ main ]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_RUN_ID: ${{ github.event_name == 'push' && '47635827224' || github.event.workflow_run.id }}
+    steps:
+      - name: Checkout the version that was built
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
+
+      - name: Read app version
+        id: version
+        run: |
+          VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Publishing BunkerVPN v$VERSION from build run $SOURCE_RUN_ID"
+
+      - name: Download signed arm64 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: BunkerVPN-arm64-v8a
+          path: downloaded/arm64
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download signed universal APK
+        uses: actions/download-artifact@v4
+        with:
+          name: BunkerVPN-universal
+          path: downloaded/universal
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare release files
+        run: |
+          mkdir -p dist
+          cp downloaded/arm64/*.apk dist/BunkerVPN-arm64-v8a.apk
+          cp downloaded/universal/*.apk dist/BunkerVPN-universal.apk
+          test -s dist/BunkerVPN-arm64-v8a.apk
+          test -s dist/BunkerVPN-universal.apk
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: main
+          name: "Бункер VPN v${{ steps.version.outputs.version }}"
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: dist/*.apk
+          body: |
+            ⚡ **Бункер VPN v${{ steps.version.outputs.version }}**
+
+            Обновление надёжности:
+            - Отключённые подписки больше не оставляют фоновые задачи автообновления.
+            - Синхронизация WorkManager отменяет устаревшие задачи.
+            - APK собраны с прежней подписью для установки поверх предыдущей версии.
+
+            APK опубликованы автоматически после успешной сборки GitHub Actions.
