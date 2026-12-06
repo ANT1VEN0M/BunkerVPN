@@ -2,12 +2,15 @@ package com.v2ray.ang.ui.main
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -56,11 +59,11 @@ internal fun BunkerEasyHomeScreen(
             )
             Spacer(Modifier.height(22.dp))
             Image(
-                painter = painterResource(R.drawable.bunker_logo),
+                painter = painterResource(R.drawable.bunker_easy_cat),
                 contentDescription = null,
-                modifier = Modifier.size(184.dp)
+                modifier = Modifier.size(230.dp)
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = if (isRunning) stringResource(R.string.bunker_hero_status_active)
                 else if (isTesting) stringResource(R.string.connection_test_testing)
@@ -70,7 +73,7 @@ internal fun BunkerEasyHomeScreen(
                 color = if (isRunning) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = when {
                     isTesting -> statusText
@@ -82,22 +85,35 @@ internal fun BunkerEasyHomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(30.dp))
-            Button(
-                onClick = onAutoSelect,
-                enabled = !isTesting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(76.dp),
-                shape = RoundedCornerShape(24.dp)
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(238.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = if (isTesting) stringResource(R.string.connection_test_testing)
-                    else stringResource(R.string.bunker_btn_auto),
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp
+                Image(
+                    painter = painterResource(R.drawable.bunker_easy_cat),
+                    contentDescription = null,
+                    modifier = Modifier.size(230.dp)
                 )
+                Button(
+                    onClick = onAutoSelect,
+                    enabled = !isTesting,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 34.dp)
+                        .fillMaxWidth(0.58f)
+                        .height(52.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = if (isTesting) stringResource(R.string.connection_test_testing)
+                        else stringResource(R.string.bunker_btn_auto),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.4.sp
+                    )
+                }
             }
             if (isRunning) {
                 Spacer(Modifier.height(12.dp))
