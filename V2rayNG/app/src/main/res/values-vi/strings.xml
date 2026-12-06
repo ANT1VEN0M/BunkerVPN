@@ -574,4 +574,6 @@
     <string name="sub_info_unlimited">Không giới hạn</string>
 
     <string name="title_pref_custom_theme">Custom Wallpaper &amp; Theme 🎨</string>
+    <string name="bunker_btn_auto">TỰ ĐỘNG CHỌN</string>
+    <string name="bunker_easy_return">CHẾ ĐỘ DỄ DÙNG</string>
 </resources>
