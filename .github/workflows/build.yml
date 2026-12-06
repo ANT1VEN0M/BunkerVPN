@@ -29,7 +29,7 @@ jobs:
         fetch-depth: '0'
 
     - name: Validate release tag
-      if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+      if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && steps.version.outputs.changed == 'true')
       run: |
         APP_VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
         TARGET_TAG="${{ inputs.release_tag || github.ref_name }}"
@@ -38,6 +38,14 @@ jobs:
           echo "Release tag $TARGET_TAG does not match app versionName $APP_VERSION"
           exit 1
         fi
+
+    - name: Detect release version
+      id: version
+      run: |
+        VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
+        PREVIOUS=$(git show HEAD^:V2rayNG/app/build.gradle.kts 2>/dev/null | grep -oE 'versionName = "[^"]+"' | cut -d '"' -f 2 || true)
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "changed=$([ "$VERSION" != "$PREVIOUS" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
     - name: Setup Java 21
       uses: actions/setup-java@v4
@@ -122,13 +130,18 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: ${{ inputs.release_tag || github.ref_name }}
-        name: "Бункер VPN ${{ inputs.release_tag || github.ref_name }} — Мульти-зеркальный In-App загрузчик и обход блокировок GitHub"
+        tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || format('v{0}', steps.version.outputs.version) }}
+        name: "Бункер VPN v${{ steps.version.outputs.version }} — Reliability Update"
         draft: false
         prerelease: false
         make_latest: true
         body: |
-          ⚡ **Бункер VPN ${{ inputs.release_tag || github.ref_name }} — Мульти-зеркальный In-App загрузчик и надежное обновление в РФ**
+          ⚡ **Бункер VPN v${{ steps.version.outputs.version }} — обновление надёжности**
+
+          ### Исправления v1.4.10:
+          - Отключённые подписки больше не оставляют активные фоновые задачи автообновления.
+          - Синхронизация WorkManager теперь отменяет устаревшие задачи.
+          - Сохранена прежняя подпись APK для установки обновления поверх текущей версии.
 
           ### 🚀 Что нового в ${{ inputs.release_tag || github.ref_name }}:
           - **Мульти-зеркальный In-App загрузчик (фикс зависания на 0%):**
