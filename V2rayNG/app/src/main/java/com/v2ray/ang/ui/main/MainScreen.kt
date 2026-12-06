@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +64,36 @@ fun MainScreen(
     mainViewModel: MainViewModel,
     onAction: (MainAction) -> Unit,
     onNavigate: (MainDestination) -> Unit,
+) {
+    var showAdvancedMode by rememberSaveable { mutableStateOf(false) }
+    val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+
+    if (showAdvancedMode) {
+        MainAdvancedScreen(
+            mainViewModel = mainViewModel,
+            onAction = onAction,
+            onNavigate = onNavigate,
+            onBackToEasy = { showAdvancedMode = false }
+        )
+    } else {
+        BunkerEasyHomeScreen(
+            isRunning = uiState.isRunning,
+            isTesting = uiState.isTesting,
+            statusText = mainViewModel.formatStatus(uiState.status),
+            currentServerRemark = mainViewModel.getSelectedServerRemarks(),
+            onAutoSelect = { onAction(MainAction.AutoSelectBestServer) },
+            onDisconnect = { onAction(MainAction.ToggleService) },
+            onOpenAdvanced = { showAdvancedMode = true }
+        )
+    }
+}
+
+@Composable
+private fun MainAdvancedScreen(
+    mainViewModel: MainViewModel,
+    onAction: (MainAction) -> Unit,
+    onNavigate: (MainDestination) -> Unit,
+    onBackToEasy: () -> Unit,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
     val groups = uiState.groups
@@ -241,7 +273,8 @@ fun MainScreen(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             containerColor = if (hasWallpaper) Color.Transparent else MaterialTheme.colorScheme.background,
             topBar = {
-                MainTopBar(
+                Column {
+                    MainTopBar(
                     isLoading = isLoading,
                     showSearch = showSearch,
                     searchQuery = searchQuery,
@@ -271,7 +304,14 @@ fun MainScreen(
                             MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
                         }
                     }
-                )
+                    )
+                    TextButton(
+                        onClick = onBackToEasy,
+                        modifier = Modifier.align(Alignment.End).padding(end = 12.dp)
+                    ) {
+                        Text("EASY MODE")
+                    }
+                }
             },
             floatingActionButton = {},
         ) { innerPadding ->
