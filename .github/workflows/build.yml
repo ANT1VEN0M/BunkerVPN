@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release Tag (must match app versionName, e.g. ${{ inputs.release_tag || github.ref_name }})'
+        description: 'Release Tag (must match app versionName, e.g. v1.4.9)'
         required: false
-        default: '${{ inputs.release_tag || github.ref_name }}'
+        default: 'v1.4.9'
         type: string
   push:
     branches:
