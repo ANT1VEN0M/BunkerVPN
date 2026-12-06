@@ -309,7 +309,7 @@ private fun MainAdvancedScreen(
                         onClick = onBackToEasy,
                         modifier = Modifier.align(Alignment.End).padding(end = 12.dp)
                     ) {
-                        Text("EASY MODE")
+                        Text(stringResource(R.string.bunker_easy_return))
                     }
                 }
             },
