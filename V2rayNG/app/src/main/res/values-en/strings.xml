@@ -730,5 +730,5 @@
     <string name="summary_restore_default_subscriptions">Restore built-in Bunker subscriptions (Mix, Turbo, Whitelist, etc.)</string>
     <string name="toast_default_subscriptions_restored">Bunker default subscriptions restored!</string>
 
-    <string name="bunker_easy_return">undefined</string>
+    <string name="bunker_easy_return">Beginner mode</string>
 </resources>
