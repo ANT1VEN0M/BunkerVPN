@@ -604,7 +604,7 @@
     <string name="bunker_hero_no_servers">Нет доступных серверов (0 из %d)</string>
     <string name="bunker_hero_update_available">Обновление %s!</string>
     <string name="bunker_hero_update_btn">Обновить ➔</string>
-    <string name="bunker_btn_auto">Авто</string>
+    <string name="bunker_btn_auto">АВТОВЫБОР</string>
     <string name="bunker_btn_ping">Пинг</string>
     <string name="bunker_btn_filters">Фильтры</string>
     <string name="bunker_btn_test">Тест</string>
