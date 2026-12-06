@@ -600,7 +600,7 @@
     <string name="bunker_hero_no_servers">No servers available (0 of %d)</string>
     <string name="bunker_hero_update_available">Update %s!</string>
     <string name="bunker_hero_update_btn">Update ➔</string>
-    <string name="bunker_btn_auto">Auto</string>
+    <string name="bunker_btn_auto">AUTO SELECT</string>
     <string name="bunker_btn_ping">Ping</string>
     <string name="bunker_btn_filters">Filters</string>
     <string name="bunker_btn_test">Test</string>
