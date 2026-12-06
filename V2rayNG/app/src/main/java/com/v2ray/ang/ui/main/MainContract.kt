@@ -37,6 +37,7 @@ sealed interface MainAction {
     data object Initialize : MainAction
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
+    data object OneTapConnect : MainAction
     data object ToggleHideOfflineServers : MainAction
     data object ToggleDoubleColumn : MainAction
     data object TestCurrentServer : MainAction

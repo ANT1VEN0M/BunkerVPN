@@ -159,6 +159,7 @@ class MainActivity : HelperBaseComponentActivity() {
             onAction = { action ->
                 when (action) {
                     MainAction.ToggleService -> handleFabAction()
+                    MainAction.OneTapConnect -> handleOneTapConnect()
                     MainAction.TestCurrentServer -> handleLayoutTestClick()
                     MainAction.TestRealAllServers -> {
                         toastInfo("Замер пинга всех серверов...")
@@ -255,6 +256,26 @@ class MainActivity : HelperBaseComponentActivity() {
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
+        }
+    }
+
+    /**
+     * Однокнопочный режим: одно нажатие на кнопку подключения
+     * автоматически выбирает лучший (живой) сервер и поднимает VPN.
+     */
+    private fun handleOneTapConnect() {
+        if (mainViewModel.uiState.value.isRunning) {
+            LauncherManager.stopService(this)
+            return
+        }
+
+        handleAutoSelectBestServer()
+
+        val selectedGuid = mainViewModel.uiState.value.selectedGuid
+        if (!selectedGuid.isNullOrEmpty()) {
+            requestServiceStart()
+        } else {
+            toastInfo("Нет доступных серверов: добавьте сервер или подписку")
         }
     }
 

@@ -158,14 +158,17 @@ fun MainBottomBar(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isRunning) {
+                            // Single-tap mode: the first tap picks the best server and starts the VPN.
                             scope.launch {
                                 rotationAnim.animateTo(
                                     targetValue = 720f,
                                     animationSpec = tween(durationMillis = 3000)
                                 )
                             }
+                            onAction(MainAction.OneTapConnect)
+                        } else {
+                            onAction(MainAction.ToggleService)
                         }
-                        onAction(MainAction.ToggleService)
                     },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
