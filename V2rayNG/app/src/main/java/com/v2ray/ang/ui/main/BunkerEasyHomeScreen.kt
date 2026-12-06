@@ -48,7 +48,7 @@ internal fun BunkerEasyHomeScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "BUNKER VPN",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 3.sp,
@@ -57,7 +57,7 @@ internal fun BunkerEasyHomeScreen(
             Spacer(Modifier.height(22.dp))
             Image(
                 painter = painterResource(R.drawable.bunker_logo),
-                contentDescription = "Bunker cat mascot",
+                contentDescription = null,
                 modifier = Modifier.size(184.dp)
             )
             Spacer(Modifier.height(22.dp))
