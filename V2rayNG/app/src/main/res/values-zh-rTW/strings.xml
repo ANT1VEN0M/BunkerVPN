@@ -574,4 +574,6 @@
     <string name="sub_info_unlimited">無限制</string>
 
     <string name="title_pref_custom_theme">Custom Wallpaper &amp; Theme 🎨</string>
+    <string name="bunker_btn_auto">自動選擇</string>
+    <string name="bunker_easy_return">新手模式</string>
 </resources>
