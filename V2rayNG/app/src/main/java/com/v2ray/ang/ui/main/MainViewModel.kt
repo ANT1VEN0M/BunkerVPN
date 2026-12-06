@@ -323,6 +323,7 @@ class MainViewModel(
             }
 
             MainAction.TelegramSos,
+            MainAction.OneTapConnect,
             MainAction.ToggleService,
             MainAction.TestCurrentServer,
             MainAction.ImportQRcode,
