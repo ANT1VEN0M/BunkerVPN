@@ -148,14 +148,14 @@
 
 ---
 
-## 📡 Сетевой монитор: Bunker URL Test (v1.1.2 Universal)
+## 📡 Сетевой монитор: Bunker URL Test (v1.1.4 Universal)
 
 Автономный Live Network Monitor доступности интернет-сервисов и блокировок ТСПУ для Android:
 * 👉 **[Репозиторий Bunker-Url-Test](https://github.com/ANT1VEN0M/Bunker-Url-Test)**
 * 📐 **Edge-to-Edge UI:** нативная обработка WindowInsets под статус-бар и вырезы экрана.
 * ⚡ **Параллельная асинхронная проверка coroutines:** мгновенный опрос 4 ключевых сервисов (Google, Telegram, Instagram, YouTube) за 1–2 секунды без зависаний.
 * 🔐 **Постоянный релизный ключ:** универсальный APK с подписью V1+V2 (до 2054 года) для бесшовных обновлений поверх любых версий.
-* 📥 **Скачать APK (v1.1.2):** [Bunker-Url-Test-v1.1.2-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.2/Bunker-Url-Test-v1.1.2-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.2)
+* 📥 **Скачать APK (v1.1.4):** [Bunker-Url-Test-v1.1.4-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.4/Bunker-Url-Test-v1.1.4-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.4)
 
 ---
 
