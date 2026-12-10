@@ -148,6 +148,7 @@
 
 ---
 
+- 🚀 **OnPulse (Android, в разработке):** [отдельный VPN-клиент на Xray](https://github.com/ANT1VEN0M/OnPulse).
 ## 📡 Сетевой монитор: Bunker URL Test (v1.1.4 Universal)
 
 Автономный Live Network Monitor доступности интернет-сервисов и блокировок ТСПУ для Android:
