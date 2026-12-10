@@ -477,6 +477,10 @@ class MainActivity : HelperBaseComponentActivity() {
         }
         return super.onKeyDown(keyCode, event)
     }
+
+    private companion object {
+        const val STATE_VPN_PERMISSION_PENDING = "vpn_permission_pending"
+    }
 }
 
 @Composable
@@ -528,7 +532,4 @@ private fun CustomThemeDialog(
         }
     )
 
-    private companion object {
-        const val STATE_VPN_PERMISSION_PENDING = "vpn_permission_pending"
-    }
 }
