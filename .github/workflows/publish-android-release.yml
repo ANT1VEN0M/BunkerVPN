@@ -22,7 +22,7 @@ jobs:
       SOURCE_RUN_ID: ${{ github.event_name == 'push' && '47635827224' || github.event.workflow_run.id }}
     steps:
       - name: Checkout the version that was built
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
 
