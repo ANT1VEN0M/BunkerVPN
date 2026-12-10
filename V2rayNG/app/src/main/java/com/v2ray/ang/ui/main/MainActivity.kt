@@ -39,7 +39,6 @@ import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
-import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.extension.toastInfo
 import com.v2ray.ang.extension.toastSuccess
@@ -87,6 +86,7 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private var showThemeDialog by mutableStateOf(false)
+    private var isVpnPermissionPending = false
 
     private val wallpaperPickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -113,8 +113,13 @@ class MainActivity : HelperBaseComponentActivity() {
         }
 
     private val requestVpnPermission =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) startV2Ray()
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isVpnPermissionPending = false
+            if (result.resultCode == RESULT_OK) {
+                startV2Ray()
+            } else {
+                mainViewModel.isAutoSelectPending = false
+            }
         }
 
     private val profileEditorLauncher =
@@ -146,9 +151,15 @@ class MainActivity : HelperBaseComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isVpnPermissionPending = savedInstanceState?.getBoolean(STATE_VPN_PERMISSION_PENDING) ?: false
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_VPN_PERMISSION_PENDING, isVpnPermissionPending)
     }
 
     @Composable
@@ -252,19 +263,33 @@ class MainActivity : HelperBaseComponentActivity() {
 
     private fun handleFabAction() {
         if (mainViewModel.uiState.value.isRunning) {
+            mainViewModel.isAutoSelectPending = false
             LauncherManager.stopService(this)
         } else {
-            requestServiceStart()
+            handleAutoSelectBestServer()
         }
     }
 
     private fun requestServiceStart() {
+        if (isVpnPermissionPending) return
+
+        val groupId = mainViewModel.uiState.value.selectedGroupId
+        if (mainViewModel.serverGroupState(groupId).value.servers.isEmpty()) {
+            handleNoServers()
+            return
+        }
+
         if (!SettingsManager.isVpnMode()) {
             startV2Ray()
             return
         }
         val intent = VpnService.prepare(this)
-        if (intent == null) startV2Ray() else requestVpnPermission.launch(intent)
+        if (intent == null) {
+            startV2Ray()
+        } else {
+            isVpnPermissionPending = true
+            requestVpnPermission.launch(intent)
+        }
     }
 
     private fun handleLayoutTestClick() {
@@ -278,10 +303,19 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleAutoSelectBestServer() {
-        val prevGuid = mainViewModel.uiState.value.selectedGuid
+        if (isVpnPermissionPending) return
+
+        val state = mainViewModel.uiState.value
+        val servers = mainViewModel.serverGroupState(state.selectedGroupId).value.servers
+        if (servers.isEmpty()) {
+            handleNoServers()
+            return
+        }
+
         if (mainViewModel.autoSelectBestServer()) {
+            mainViewModel.isAutoSelectPending = false
             if (mainViewModel.uiState.value.isRunning) {
-                if (prevGuid != mainViewModel.uiState.value.selectedGuid) {
+                if (state.selectedGuid != mainViewModel.uiState.value.selectedGuid) {
                     LauncherManager.restartService(this)
                 }
             } else {
@@ -289,20 +323,24 @@ class MainActivity : HelperBaseComponentActivity() {
                 requestServiceStart()
             }
         } else {
-            val groupId = mainViewModel.uiState.value.selectedGroupId
-            val groupState = mainViewModel.serverGroupState(groupId).value
-            val policyGroup = groupState.servers.find { it.profile.configType == EConfigType.POLICYGROUP }
-            val candidate = policyGroup ?: groupState.servers.firstOrNull()
-            if (candidate != null) {
-                mainViewModel.updateSelectedGuid(candidate.guid)
-            }
+            val candidate = servers.find { it.profile.configType == EConfigType.POLICYGROUP }
+                ?: servers.first()
+            mainViewModel.updateSelectedGuid(candidate.guid)
+
+            mainViewModel.testAllRealPing()
+            // testAllRealPing() cancels the previous run and clears this flag.
+            mainViewModel.isAutoSelectPending = true
+
             if (!mainViewModel.uiState.value.isRunning) {
                 toastSuccess("🎯 1-Click подключение: запуск туннеля...")
                 requestServiceStart()
             }
-            mainViewModel.isAutoSelectPending = true
-            mainViewModel.testAllRealPing()
         }
+    }
+
+    private fun handleNoServers() {
+        mainViewModel.isAutoSelectPending = false
+        toastInfo("Нет серверов. Добавьте или импортируйте сервер.")
     }
 
     private fun startV2Ray() {
@@ -320,7 +358,7 @@ class MainActivity : HelperBaseComponentActivity() {
                     mainViewModel.updateSelectedGuid(currentGuid)
                     toastInfo("⚡ Выбран узел: ${candidate.profile.remarks}")
                 } else {
-                    toast(R.string.title_file_chooser)
+                    handleNoServers()
                     return
                 }
             } else {
@@ -439,6 +477,10 @@ class MainActivity : HelperBaseComponentActivity() {
         }
         return super.onKeyDown(keyCode, event)
     }
+
+    private companion object {
+        const val STATE_VPN_PERMISSION_PENDING = "vpn_permission_pending"
+    }
 }
 
 @Composable
@@ -489,4 +531,5 @@ private fun CustomThemeDialog(
             }
         }
     )
+
 }

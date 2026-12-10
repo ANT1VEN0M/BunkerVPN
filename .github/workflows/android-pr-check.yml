@@ -34,9 +34,16 @@ jobs:
         run: |
           mkdir -p V2rayNG/app/libs
           curl -fsSL -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
-      - name: Compile Play Store debug Kotlin
+      - name: Build Play Store debug APK
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./gradlew :app:compilePlaystoreDebugKotlin --no-daemon
+          ./gradlew :app:assemblePlaystoreDebug --no-daemon
+      - name: Upload one-click test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BunkerVPN-OneClick-debug-${{ github.sha }}
+          path: V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
