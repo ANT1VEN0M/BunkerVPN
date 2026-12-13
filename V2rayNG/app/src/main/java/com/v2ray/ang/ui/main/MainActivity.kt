@@ -262,11 +262,12 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleFabAction() {
-        if (mainViewModel.uiState.value.isRunning) {
-            mainViewModel.isAutoSelectPending = false
-            LauncherManager.stopService(this)
-        } else {
-            handleAutoSelectBestServer()
+        when (primaryConnectionAction(mainViewModel.uiState.value.isRunning)) {
+            PrimaryConnectionAction.DISCONNECT -> {
+                mainViewModel.isAutoSelectPending = false
+                LauncherManager.stopService(this)
+            }
+            PrimaryConnectionAction.CONNECT -> requestServiceStart()
         }
     }
 
