@@ -39,7 +39,7 @@ jobs:
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./gradlew :app:assemblePlaystoreDebug --no-daemon
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug --no-daemon
       - name: Upload one-click test APK
         uses: actions/upload-artifact@v7
         with:
