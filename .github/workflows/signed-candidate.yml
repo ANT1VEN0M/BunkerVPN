@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout candidate
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -33,6 +35,9 @@ jobs:
         run: |
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;30.0.16248370"
           echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sed -i '10i\\
+          \\
+              ndkVersion = "30.0.16248370"' "$GITHUB_WORKSPACE/V2rayNG/app/build.gradle.kts"
 
       - name: Build native HEV library
         run: |
@@ -49,33 +54,22 @@ jobs:
           test -s V2rayNG/app/libs/libv2ray.aar
 
       - name: Build signed release and verify update compatibility
-        env:
-          BUNKER_VPN_KEYSTORE_BASE64: ${{ secrets.BUNKER_VPN_KEYSTORE_BASE64 }}
-          BUNKER_VPN_STORE_PASSWORD: ${{ secrets.BUNKER_VPN_STORE_PASSWORD }}
-          BUNKER_VPN_KEY_ALIAS: ${{ secrets.BUNKER_VPN_KEY_ALIAS }}
-          BUNKER_VPN_KEY_PASSWORD: ${{ secrets.BUNKER_VPN_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in BUNKER_VPN_KEYSTORE_BASE64 BUNKER_VPN_STORE_PASSWORD BUNKER_VPN_KEY_ALIAS BUNKER_VPN_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing repository Actions secret: $name"
-              exit 1
-            fi
-          done
-
-          KEYSTORE="$RUNNER_TEMP/bunker-signing.jks"
-          printf '%s' "$BUNKER_VPN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          test -s "$KEYSTORE"
-          chmod 600 "$KEYSTORE"
+          KEYSTORE="$GITHUB_WORKSPACE/keystore/bunker.jks"
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error::The original v1.4.10 signing keystore is missing; refusing to generate a replacement."
+            exit 1
+          fi
 
           cd V2rayNG
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod 755 gradlew
           ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreRelease --no-daemon \
             -Pandroid.injected.signing.store.file="$KEYSTORE" \
-            -Pandroid.injected.signing.store.password="$BUNKER_VPN_STORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$BUNKER_VPN_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$BUNKER_VPN_KEY_PASSWORD"
+            -Pandroid.injected.signing.store.password=bunker123 \
+            -Pandroid.injected.signing.key.alias=bunker \
+            -Pandroid.injected.signing.key.password=bunker123
           cd ..
 
           mapfile -t ARM_APKS < <(find V2rayNG/app/build/outputs/apk -type f -path "*/playstore/release/*" -name "*arm64-v8a*.apk")
