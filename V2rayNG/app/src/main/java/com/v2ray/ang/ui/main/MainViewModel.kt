@@ -274,6 +274,19 @@ class MainViewModel(
     internal fun serverGroupState(groupId: String): StateFlow<ServerGroupUiState> =
         mutableServerGroupState(groupId).asStateFlow()
 
+    /**
+     * Loads the selected group's cache if its asynchronous tab load has not finished.
+     * A temporary empty UI cache must not block a valid connection.
+     */
+    suspend fun ensureGroupLoaded(groupId: String): List<ServersCache> {
+        val current = mutableServerGroupState(groupId).value.servers
+        if (current.isNotEmpty()) return current
+
+        val loaded = loadGroup(groupId, forceRefresh = true)
+        updateGroupUi(groupId, loaded)
+        return loaded
+    }
+
     private fun mutableServerGroupState(groupId: String): MutableStateFlow<ServerGroupUiState> =
         groupUiFlows.computeIfAbsent(groupId) { MutableStateFlow(ServerGroupUiState()) }
 
