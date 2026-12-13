@@ -282,7 +282,7 @@ class MainActivity : HelperBaseComponentActivity() {
         lifecycleScope.launch {
             try {
                 val groupId = mainViewModel.uiState.value.selectedGroupId
-                LogUtil.i(AppConfig.TAG, "Connect requested: group=$groupId")
+                LogUtil.w(AppConfig.TAG, "Connect requested: group=$groupId")
                 val servers = mainViewModel.ensureGroupLoaded(groupId)
                 if (servers.isEmpty()) {
                     LogUtil.w(AppConfig.TAG, "Connect aborted: selected group has no decoded servers (group=$groupId)")
@@ -290,7 +290,7 @@ class MainActivity : HelperBaseComponentActivity() {
                     return@launch
                 }
 
-                LogUtil.i(AppConfig.TAG, "Connect preflight passed: group=$groupId servers=${servers.size}")
+                LogUtil.w(AppConfig.TAG, "Connect preflight passed: group=$groupId servers=${servers.size}")
                 if (!SettingsManager.isVpnMode()) {
                     startV2Ray()
                     return@launch
@@ -365,7 +365,7 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
-        LogUtil.i(AppConfig.TAG, "Starting Xray service: selectedGroup=${mainViewModel.uiState.value.selectedGroupId}")
+        LogUtil.w(AppConfig.TAG, "Starting Xray service: selectedGroup=${mainViewModel.uiState.value.selectedGroupId}")
         var currentGuid = mainViewModel.uiState.value.selectedGuid
         val groupId = mainViewModel.uiState.value.selectedGroupId
         val groupState = mainViewModel.serverGroupState(groupId).value
@@ -409,7 +409,7 @@ class MainActivity : HelperBaseComponentActivity() {
             toastError("Не выбран сервер для подключения")
             return
         }
-        LogUtil.i(AppConfig.TAG, "Launching Xray service for profile=$currentGuid")
+        LogUtil.w(AppConfig.TAG, "Launching Xray service for profile=$currentGuid")
         LauncherManager.startService(this, currentGuid)
     }
 
