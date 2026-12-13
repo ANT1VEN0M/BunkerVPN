@@ -1,7 +1,7 @@
 {
-  "version": "1.4.10",
-  "versionCode": 1050,
-  "tagName": "v1.4.10",
-  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.10/BunkerVPN-arm64-v8a.apk",
-  "releaseNotes": "⚡ BunkerVPN v1.4.10: Исправлена обработка отключённых подписок — старые фоновые задачи автообновления теперь отменяются. Улучшена надёжность планировщика обновлений."
+  "version": "1.4.12",
+  "versionCode": 1052,
+  "tagName": "v1.4.12",
+  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-arm64-v8a.apk",
+  "releaseNotes": "BunkerVPN v1.4.12: восстановлен прямой запуск VPN основной кнопкой. Автовыбор сервера вынесен из основного сценария подключения: проверка пинга больше не должна блокировать запуск туннеля. Добавлены unit-тесты выбора действия кнопки."
 }
