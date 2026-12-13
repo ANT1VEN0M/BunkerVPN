@@ -35,9 +35,15 @@ jobs:
         run: |
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;30.0.16248370"
           echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          sed -i '10i\\
-          \\
-              ndkVersion = "30.0.16248370"' "$GITHUB_WORKSPACE/V2rayNG/app/build.gradle.kts"
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("V2rayNG/app/build.gradle.kts")
+          source = gradle_file.read_text()
+          declaration = '    ndkVersion = "30.0.16248370"\\n'
+          if declaration not in source:
+              source = source.replace("android {\\n", "android {\\n" + declaration, 1)
+          gradle_file.write_text(source)
+          PY
 
       - name: Build native HEV library
         run: |
