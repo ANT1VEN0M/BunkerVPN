@@ -87,6 +87,7 @@ class MainActivity : HelperBaseComponentActivity() {
 
     private var showThemeDialog by mutableStateOf(false)
     private var isVpnPermissionPending = false
+    private var isStartRequestPending = false
 
     private val wallpaperPickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -266,29 +267,48 @@ class MainActivity : HelperBaseComponentActivity() {
             mainViewModel.isAutoSelectPending = false
             LauncherManager.stopService(this)
         } else {
-            handleAutoSelectBestServer()
+            // Keep the primary action deterministic; auto-select remains a separate action.
+            requestServiceStart()
         }
     }
 
     private fun requestServiceStart() {
-        if (isVpnPermissionPending) return
-
-        val groupId = mainViewModel.uiState.value.selectedGroupId
-        if (mainViewModel.serverGroupState(groupId).value.servers.isEmpty()) {
-            handleNoServers()
+        if (isVpnPermissionPending || isStartRequestPending) {
+            LogUtil.w(AppConfig.TAG, "Connect request ignored: another start/permission request is pending")
             return
         }
 
-        if (!SettingsManager.isVpnMode()) {
-            startV2Ray()
-            return
-        }
-        val intent = VpnService.prepare(this)
-        if (intent == null) {
-            startV2Ray()
-        } else {
-            isVpnPermissionPending = true
-            requestVpnPermission.launch(intent)
+        isStartRequestPending = true
+        lifecycleScope.launch {
+            try {
+                val groupId = mainViewModel.uiState.value.selectedGroupId
+                LogUtil.i(AppConfig.TAG, "Connect requested: group=$groupId")
+                val servers = mainViewModel.ensureGroupLoaded(groupId)
+                if (servers.isEmpty()) {
+                    LogUtil.w(AppConfig.TAG, "Connect aborted: selected group has no decoded servers (group=$groupId)")
+                    handleNoServers()
+                    return@launch
+                }
+
+                LogUtil.i(AppConfig.TAG, "Connect preflight passed: group=$groupId servers=${servers.size}")
+                if (!SettingsManager.isVpnMode()) {
+                    startV2Ray()
+                    return@launch
+                }
+
+                val intent = VpnService.prepare(this@MainActivity)
+                if (intent == null) {
+                    startV2Ray()
+                } else {
+                    isVpnPermissionPending = true
+                    requestVpnPermission.launch(intent)
+                }
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Connect preflight failed", error)
+                toastError("Не удалось подготовить подключение: ${error.message ?: "неизвестная ошибка"}")
+            } finally {
+                isStartRequestPending = false
+            }
         }
     }
 
@@ -303,7 +323,7 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleAutoSelectBestServer() {
-        if (isVpnPermissionPending) return
+        if (isVpnPermissionPending || isStartRequestPending) return
 
         val state = mainViewModel.uiState.value
         val servers = mainViewModel.serverGroupState(state.selectedGroupId).value.servers
@@ -344,6 +364,7 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
+        LogUtil.i(AppConfig.TAG, "Starting Xray service: selectedGroup=${mainViewModel.uiState.value.selectedGroupId}")
         var currentGuid = mainViewModel.uiState.value.selectedGuid
         val groupId = mainViewModel.uiState.value.selectedGroupId
         val groupState = mainViewModel.serverGroupState(groupId).value
@@ -382,6 +403,12 @@ class MainActivity : HelperBaseComponentActivity() {
         ) {
             checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
+        if (currentGuid.isNullOrBlank()) {
+            LogUtil.e(AppConfig.TAG, "Xray start aborted: selected profile GUID is empty")
+            toastError("Не выбран сервер для подключения")
+            return
+        }
+        LogUtil.i(AppConfig.TAG, "Launching Xray service for profile=$currentGuid")
         LauncherManager.startService(this, currentGuid)
     }
 
