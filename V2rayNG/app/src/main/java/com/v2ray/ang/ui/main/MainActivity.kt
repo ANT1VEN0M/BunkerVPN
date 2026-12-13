@@ -304,6 +304,7 @@ class MainActivity : HelperBaseComponentActivity() {
                     requestVpnPermission.launch(intent)
                 }
             } catch (error: Exception) {
+                isVpnPermissionPending = false
                 LogUtil.e(AppConfig.TAG, "Connect preflight failed", error)
                 toastError("Не удалось подготовить подключение: ${error.message ?: "неизвестная ошибка"}")
             } finally {
