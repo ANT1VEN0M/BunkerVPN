@@ -10,7 +10,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
-import java.net.Socket
 import java.net.URL
 
 data class SpeedtestProgress(
@@ -58,25 +57,62 @@ object BunkerSpeedtestManager {
 
     private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
 
+    /**
+     * Build the same local HTTP-proxy route for both latency and download checks.
+     * The app process is excluded from the device tunnel in VPN and Root modes, so
+     * direct sockets would measure the phone's carrier/Wi-Fi route instead of the VPN.
+     */
+    internal fun createHttpProxy(proxyPort: Int): Proxy? {
+        return if (proxyPort > 0) {
+            Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))
+        } else {
+            null
+        }
+    }
+
+    private fun openHttpConnection(url: URL, proxyPort: Int): HttpURLConnection {
+        val proxy = createHttpProxy(proxyPort)
+        return (if (proxy != null) url.openConnection(proxy) else url.openConnection()) as HttpURLConnection
+    }
+
+    /**
+     * Measure response latency through the selected server. A one-byte range request avoids
+     * downloading the test payload during the ping phase.
+     */
+    private fun measurePing(endpoint: SpeedEndpoint, proxyPort: Int): Long {
+        var connection: HttpURLConnection? = null
+        return try {
+            val startedAt = System.currentTimeMillis()
+            val conn = openHttpConnection(URL(endpoint.url), proxyPort)
+            connection = conn
+            conn.connectTimeout = 2500
+            conn.readTimeout = 2500
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("Range", "bytes=0-0")
+            conn.setRequestProperty("User-Agent", BROWSER_UA)
+            conn.instanceFollowRedirects = true
+            val responseCode = conn.responseCode
+            if (responseCode in 200..299) System.currentTimeMillis() - startedAt else -1L
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Speedtest latency probe via proxy failed for ${endpoint.pingHost}: ${e.message}")
+            -1L
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     fun runSpeedtest(proxyPort: Int = 0): Flow<SpeedtestProgress> = flow {
         emit(SpeedtestProgress(stage = SpeedtestStage.TESTING_PING))
 
-        // 1. Measure Latency (Ping)
+        // 1. Measure latency through the same proxy path used by the download test.
         var pingMs = -1L
-        for (ep in ENDPOINTS) {
-            try {
-                val start = System.currentTimeMillis()
-                val socket = Socket()
-                socket.tcpNoDelay = true
-                socket.soTimeout = 2500
-                socket.connect(InetSocketAddress(ep.pingHost, ep.pingPort), 2500)
-                pingMs = System.currentTimeMillis() - start
-                socket.close()
-                if (pingMs > 0) break
-            } catch (ignored: Exception) {
+        for (endpoint in ENDPOINTS) {
+            val measured = measurePing(endpoint, proxyPort)
+            if (measured > 0) {
+                pingMs = measured
+                break
             }
         }
-        if (pingMs <= 0) pingMs = 45L
 
         emit(SpeedtestProgress(
             stage = SpeedtestStage.TESTING_DOWNLOAD,
@@ -93,12 +129,7 @@ object BunkerSpeedtestManager {
             var inputStream: InputStream? = null
             try {
                 val url = URL(endpoint.url)
-                val conn = if (proxyPort > 0) {
-                    val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))
-                    url.openConnection(proxy) as HttpURLConnection
-                } else {
-                    url.openConnection() as HttpURLConnection
-                }
+                val conn = openHttpConnection(url, proxyPort)
                 urlConnection = conn
 
                 conn.connectTimeout = 5000
