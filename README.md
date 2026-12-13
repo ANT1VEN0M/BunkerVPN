@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🐈‍⬛ Bunker VPN for Android (v1.4.9)
+# 🐈‍⬛ Bunker VPN for Android (v1.4.12)
 
 **Флагманский Android VPN-клиент экосистемы «Бункер Кота» на базе Xray Core Lite и Jetpack Compose.**  
 Создан для скоростного и безотказного обхода любых типов блокировок ТСПУ РКН в России.
 
 [![Release](https://img.shields.io/github/v/release/ANT1VEN0M/BunkerVPN?color=7C3AED&label=Релиз&style=for-the-badge)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
 [![Platform](https://img.shields.io/badge/Платформа-Android_8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
-[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-arm64-v8a.apk)
+[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-arm64-v8a.apk)
 
 <br/>
 
@@ -44,7 +44,12 @@
 
 ---
 
-## ⚡ Что нового в версии v1.4.9
+## ⚡ Что нового в версии v1.4.12
+
+- **Восстановлен предсказуемый запуск:** основная кнопка сразу запускает VPN через штатный LauncherManager, без ожидания фонового автоотбора и массовой проверки пинга.
+- **Автовыбор отделён от подключения:** выбор лучшего сервера остаётся отдельным действием и больше не подменяет основной сценарий запуска.
+- **Добавлены unit-тесты** для поведения основной кнопки: подключение в отключённом состоянии и отключение при активном туннеле.
+- **Основа — стабильная ветка 1.4.10:** изменения экспериментальной 1.4.11 (включая Speedtest и routing preset) в эту сборку не переносились.
 
 - **Мульти-зеркальное обновление внутри приложения:** автоматический перебор CDN-зеркал для загрузки обновлений.
 - **Автоподключение:** запуск с автоматическим выбором подходящего сервера.
@@ -139,12 +144,12 @@
 
 ---
 
-## 📦 Скачать BunkerVPN v1.4.9
+## 📦 Скачать BunkerVPN v1.4.12
 
 | Версия APK | Назначение | Прямая ссылка (РФ без VPN) | GitHub Release |
 | :--- | :--- | :--- | :--- |
-| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-arm64-v8a.apk) |
-| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.9/BunkerVPN-universal.apk) |
+| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-arm64-v8a.apk) |
+| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.12/BunkerVPN-universal.apk) |
 
 ---
 
