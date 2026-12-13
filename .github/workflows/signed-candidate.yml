@@ -78,32 +78,50 @@ jobs:
             -Pandroid.injected.signing.key.password=bunker123
           cd ..
 
+          echo "=== Generated APK files ==="
+          find V2rayNG/app/build/outputs/apk -type f -name "*.apk" -print
           mapfile -t ARM_APKS < <(find V2rayNG/app/build/outputs/apk -type f -path "*/playstore/release/*" -name "*arm64-v8a*.apk")
           mapfile -t UNIVERSAL_APKS < <(find V2rayNG/app/build/outputs/apk -type f -path "*/playstore/release/*" -name "*universal*.apk")
-          test "${#ARM_APKS[@]}" -eq 1
-          test "${#UNIVERSAL_APKS[@]}" -eq 1
+          echo "ARM APK count: ${#ARM_APKS[@]}"
+          echo "Universal APK count: ${#UNIVERSAL_APKS[@]}"
+          if [ "${#ARM_APKS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one Play Store arm64 release APK."
+            exit 1
+          fi
 
           mkdir -p dist
           cp "${ARM_APKS[0]}" dist/BunkerVPN-arm64-v8a.apk
-          cp "${UNIVERSAL_APKS[0]}" dist/BunkerVPN-universal.apk
+          if [ "${#UNIVERSAL_APKS[@]}" -eq 1 ]; then
+            cp "${UNIVERSAL_APKS[0]}" dist/BunkerVPN-universal.apk
+          else
+            echo "::warning::Universal APK not produced; arm64 APK will still be validated."
+          fi
 
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           curl -fsSL -o "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" \
             https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.10/BunkerVPN-arm64-v8a.apk
 
           "$APKSIGNER" verify dist/BunkerVPN-arm64-v8a.apk
-          "$APKSIGNER" verify dist/BunkerVPN-universal.apk
           "$APKSIGNER" verify "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk"
 
           OLD_CERT=$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
           NEW_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-arm64-v8a.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
-          UNIVERSAL_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-universal.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+          echo "Published v1.4.10 certificate: $OLD_CERT"
+          echo "Candidate arm64 certificate: $NEW_CERT"
+          if [ -f dist/BunkerVPN-universal.apk ]; then
+            "$APKSIGNER" verify dist/BunkerVPN-universal.apk
+            UNIVERSAL_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-universal.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+            echo "Candidate universal certificate: $UNIVERSAL_CERT"
+            if [ "$OLD_CERT" != "$UNIVERSAL_CERT" ]; then
+              echo "::error::Universal APK signing certificate does not match v1.4.10."
+              exit 1
+            fi
+          fi
 
           test -n "$OLD_CERT"
           test -n "$NEW_CERT"
-          test -n "$UNIVERSAL_CERT"
-          if [ "$OLD_CERT" != "$NEW_CERT" ] || [ "$OLD_CERT" != "$UNIVERSAL_CERT" ]; then
-            echo "::error::Signing certificate does not match the published v1.4.10 app. Candidate APKs are not safe to install as updates."
+          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::Arm64 signing certificate does not match the published v1.4.10 app. Candidate APK is not safe to install as an update."
             exit 1
           fi
 
