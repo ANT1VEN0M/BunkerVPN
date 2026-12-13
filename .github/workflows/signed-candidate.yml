@@ -1,0 +1,119 @@
+name: Signed BunkerVPN candidate (no release)
+
+on:
+  push:
+    branches:
+      - "candidate/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: "14742923"
+          packages: "platforms;android-37.0 build-tools;37.0.0 platform-tools"
+
+      - name: Install NDK
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;30.0.16248370"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Build native HEV library
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/heiher/hev-socks5-tunnel.git hev-socks5-tunnel
+          chmod +x compile-hevtun.sh
+          bash compile-hevtun.sh
+          mkdir -p V2rayNG/app/libs
+          cp -r libs/* V2rayNG/app/libs/ 2>/dev/null || true
+
+      - name: Download Xray Core
+        run: |
+          mkdir -p V2rayNG/app/libs
+          curl -fsSL -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
+          test -s V2rayNG/app/libs/libv2ray.aar
+
+      - name: Build signed release and verify update compatibility
+        env:
+          BUNKER_VPN_KEYSTORE_BASE64: ${{ secrets.BUNKER_VPN_KEYSTORE_BASE64 }}
+          BUNKER_VPN_STORE_PASSWORD: ${{ secrets.BUNKER_VPN_STORE_PASSWORD }}
+          BUNKER_VPN_KEY_ALIAS: ${{ secrets.BUNKER_VPN_KEY_ALIAS }}
+          BUNKER_VPN_KEY_PASSWORD: ${{ secrets.BUNKER_VPN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in BUNKER_VPN_KEYSTORE_BASE64 BUNKER_VPN_STORE_PASSWORD BUNKER_VPN_KEY_ALIAS BUNKER_VPN_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE="$RUNNER_TEMP/bunker-signing.jks"
+          printf '%s' "$BUNKER_VPN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+
+          cd V2rayNG
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          chmod 755 gradlew
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$KEYSTORE" \
+            -Pandroid.injected.signing.store.password="$BUNKER_VPN_STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$BUNKER_VPN_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$BUNKER_VPN_KEY_PASSWORD"
+          cd ..
+
+          mapfile -t ARM_APKS < <(find V2rayNG/app/build/outputs/apk -type f -path "*/playstore/release/*" -name "*arm64-v8a*.apk")
+          mapfile -t UNIVERSAL_APKS < <(find V2rayNG/app/build/outputs/apk -type f -path "*/playstore/release/*" -name "*universal*.apk")
+          test "${#ARM_APKS[@]}" -eq 1
+          test "${#UNIVERSAL_APKS[@]}" -eq 1
+
+          mkdir -p dist
+          cp "${ARM_APKS[0]}" dist/BunkerVPN-arm64-v8a.apk
+          cp "${UNIVERSAL_APKS[0]}" dist/BunkerVPN-universal.apk
+
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          curl -fsSL -o "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" \
+            https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.10/BunkerVPN-arm64-v8a.apk
+
+          "$APKSIGNER" verify dist/BunkerVPN-arm64-v8a.apk
+          "$APKSIGNER" verify dist/BunkerVPN-universal.apk
+          "$APKSIGNER" verify "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk"
+
+          OLD_CERT=$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+          NEW_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-arm64-v8a.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+          UNIVERSAL_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-universal.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+
+          test -n "$OLD_CERT"
+          test -n "$NEW_CERT"
+          test -n "$UNIVERSAL_CERT"
+          if [ "$OLD_CERT" != "$NEW_CERT" ] || [ "$OLD_CERT" != "$UNIVERSAL_CERT" ]; then
+            echo "::error::Signing certificate does not match the published v1.4.10 app. Candidate APKs are not safe to install as updates."
+            exit 1
+          fi
+
+          echo "Verified: both release APKs use the same signing certificate as v1.4.10."
+          sha256sum dist/*.apk
+
+      - name: Upload signed test APKs (no public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BunkerVPN-1.4.12-signed-candidate-${{ github.sha }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
