@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - master
+      - release/v1.4.10
 
 permissions:
   contents: read
@@ -30,13 +31,33 @@ jobs:
         with:
           cmdline-tools-version: "14742923"
           packages: "platforms;android-37.0 build-tools;37.0.0 platform-tools"
+      - name: Install NDK
+        run: |
+          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --channel=0 --install "ndk;30.0.16248370"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sed -i '10i\\
+          \\
+              ndkVersion = "30.0.16248370"' V2rayNG/app/build.gradle.kts
+      - name: Setup HEV native dependencies
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/heiher/hev-socks5-tunnel.git hev-socks5-tunnel
+          chmod +x compile-hevtun.sh
+          bash compile-hevtun.sh
+          mkdir -p V2rayNG/app/libs
+          cp -r libs/* V2rayNG/app/libs/ 2>/dev/null || true
       - name: Download Xray AAR
         run: |
           mkdir -p V2rayNG/app/libs
           curl -fsSL -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
-      - name: Compile Play Store debug Kotlin
+      - name: Test, compile and assemble Play Store debug APK
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./gradlew :app:compilePlaystoreDebugKotlin --no-daemon
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BunkerVPN-1.4.12-debug
+          path: V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
+          if-no-files-found: error
