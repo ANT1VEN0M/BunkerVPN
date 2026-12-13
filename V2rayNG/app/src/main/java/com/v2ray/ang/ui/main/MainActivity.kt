@@ -251,12 +251,9 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun handleFabAction() {
-        // Keep the primary Connect button independent from background ping/auto-selection.
-        // Auto-select remains available as a separate user action.
-        if (mainViewModel.uiState.value.isRunning) {
-            LauncherManager.stopService(this)
-        } else {
-            requestServiceStart()
+        when (primaryConnectionAction(mainViewModel.uiState.value.isRunning)) {
+            PrimaryConnectionAction.DISCONNECT -> LauncherManager.stopService(this)
+            PrimaryConnectionAction.CONNECT -> requestServiceStart()
         }
     }
 
