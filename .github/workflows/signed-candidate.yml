@@ -109,13 +109,13 @@ jobs:
             local output digest
             output=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1) || {
               echo "::error::apksigner verification failed for $(basename "$apk")"
-              printf '%s\\n' "$output"
+              printf '%s\n' "$output"
               return 1
             }
-            digest="$(printf '%s\\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+            digest="$(printf '%s\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
             if ! printf '%s' "$digest" | grep -Eq '^[a-f0-9]{64}$'; then
               echo "::error::Could not parse SHA-256 signer certificate for $(basename "$apk")."
-              printf '%s\\n' "$output" | grep -Ei 'signer|certificate|digest|verified' || true
+              printf '%s\n' "$output" | grep -Ei 'signer|certificate|digest|verified' || true
               return 1
             fi
             printf '%s' "$digest"
