@@ -115,12 +115,45 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.10/BunkerVPN-arm64-v8a.apk
           cert_digest() {
             local apk="$1"
-            local output
-            output=$("$apksigner" verify --print-certs "$apk" 2>&1) || {
+            local output digest
+            output=$("$apksigner" verify --verbose --print-certs "$apk" 2>&1) || {
+              echo "::error::apksigner could not verify: $(basename "$apk")"
               printf '%s\n' "$output"
               return 1
             }
-            printf '%s\n' "$output" | grep -i 'certificate SHA-256 digest' | head -n 1 | sed 's/.*: *//' | tr -d '[:space:]'
+            digest="$(printf '%s\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            if ! printf '%s' "$digest" | grep -Eq '^[a-f0-9]{64}
+          old_cert="$(cert_digest "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk")"
+          arm_cert="$(cert_digest dist/BunkerVPN-arm64-v8a.apk)"
+          universal_cert="$(cert_digest dist/BunkerVPN-universal.apk)"
+          for item in "$old_cert" "$arm_cert" "$universal_cert"; do
+            if ! printf '%s' "$item" | grep -Eq '^[A-Fa-f0-9]{64}$'; then
+              echo "::error::Could not extract a valid SHA-256 signing certificate digest."
+              exit 1
+            fi
+          done
+          if [ "$old_cert" != "$arm_cert" ] || [ "$old_cert" != "$universal_cert" ]; then
+            echo "::error::Candidate signing certificate does not match v1.4.10. APKs will not be uploaded."
+            exit 1
+          fi
+          "$apksigner" verify dist/BunkerVPN-arm64-v8a.apk
+          "$apksigner" verify dist/BunkerVPN-universal.apk
+          sha256sum dist/*.apk
+          echo "Verified: both candidate APKs match the v1.4.10 signing certificate."
+
+      - name: Upload signed test APKs (no public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BunkerVPN-1.4.12-signed-candidate
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+; then
+              echo "::error::Unable to parse SHA-256 signer digest from $(basename "$apk"). Sanitized apksigner output follows:"
+              printf '%s\n' "$output" | grep -Ei 'signer|certificate|digest|verified' || true
+              return 1
+            fi
+            printf '%s' "$digest"
           }
           old_cert="$(cert_digest "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk")"
           arm_cert="$(cert_digest dist/BunkerVPN-arm64-v8a.apk)"
