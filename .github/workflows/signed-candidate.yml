@@ -104,28 +104,41 @@ jobs:
           "$APKSIGNER" verify dist/BunkerVPN-arm64-v8a.apk
           "$APKSIGNER" verify "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk"
 
-          OLD_CERT=$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
-          NEW_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-arm64-v8a.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
-          echo "Published v1.4.10 certificate: $OLD_CERT"
-          echo "Candidate arm64 certificate: $NEW_CERT"
+          cert_digest() {
+            local apk="$1"
+            local output digest
+            output=$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1) || {
+              echo "::error::apksigner verification failed for $(basename "$apk")"
+              printf '%s\\n' "$output"
+              return 1
+            }
+            digest="$(printf '%s\\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+            if ! printf '%s' "$digest" | grep -Eq '^[a-f0-9]{64}$'; then
+              echo "::error::Could not parse SHA-256 signer certificate for $(basename "$apk")."
+              printf '%s\\n' "$output" | grep -Ei 'signer|certificate|digest|verified' || true
+              return 1
+            fi
+            printf '%s' "$digest"
+          }
+
+          "$APKSIGNER" verify dist/BunkerVPN-arm64-v8a.apk
+          OLD_CERT="$(cert_digest "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk")"
+          NEW_CERT="$(cert_digest dist/BunkerVPN-arm64-v8a.apk)"
           if [ -f dist/BunkerVPN-universal.apk ]; then
             "$APKSIGNER" verify dist/BunkerVPN-universal.apk
-            UNIVERSAL_CERT=$("$APKSIGNER" verify --print-certs dist/BunkerVPN-universal.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
-            echo "Candidate universal certificate: $UNIVERSAL_CERT"
+            UNIVERSAL_CERT="$(cert_digest dist/BunkerVPN-universal.apk)"
             if [ "$OLD_CERT" != "$UNIVERSAL_CERT" ]; then
               echo "::error::Universal APK signing certificate does not match v1.4.10."
               exit 1
             fi
           fi
 
-          test -n "$OLD_CERT"
-          test -n "$NEW_CERT"
           if [ "$OLD_CERT" != "$NEW_CERT" ]; then
             echo "::error::Arm64 signing certificate does not match the published v1.4.10 app. Candidate APK is not safe to install as an update."
             exit 1
           fi
 
-          echo "Verified: both release APKs use the same signing certificate as v1.4.10."
+          echo "Verified: candidate release APKs use the same signing certificate as v1.4.10."
           sha256sum dist/*.apk
 
       - name: Upload signed test APKs (no public release)
