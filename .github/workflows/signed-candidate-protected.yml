@@ -121,13 +121,19 @@ jobs:
               printf '%s\n' "$output"
               return 1
             }
-            digest="$(printf '%s\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-            if ! printf '%s' "$digest" | grep -Eq '^[a-f0-9]{64}
+            digest="$(printf '%s\n' "$output" | grep -Eio 'SHA-256 digest:[[:space:]]*[[:xdigit:]:]+' | head -n 1 | sed -E 's/.*digest:[[:space:]]*//' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+            if ! printf '%s' "$digest" | grep -Eq '^[a-f0-9]{64}$'; then
+              echo "::error::Unable to parse SHA-256 signer digest from $(basename "$apk"). Sanitized apksigner output follows:"
+              printf '%s\n' "$output" | grep -Ei 'signer|certificate|digest|verified' || true
+              return 1
+            fi
+            printf '%s' "$digest"
+          }
           old_cert="$(cert_digest "$RUNNER_TEMP/BunkerVPN-v1.4.10.apk")"
           arm_cert="$(cert_digest dist/BunkerVPN-arm64-v8a.apk)"
           universal_cert="$(cert_digest dist/BunkerVPN-universal.apk)"
           for item in "$old_cert" "$arm_cert" "$universal_cert"; do
-            if ! printf '%s' "$item" | grep -Eq '^[A-Fa-f0-9]{64}$'; then
+            if ! printf '%s' "$item" | grep -Eq '^[a-f0-9]{64}$'; then
               echo "::error::Could not extract a valid SHA-256 signing certificate digest."
               exit 1
             fi
