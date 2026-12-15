@@ -316,10 +316,12 @@ object SettingsManager {
     }
 
     fun getSocksUsername(): String? {
+        ensureDefaultSocksCredentials()
         return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_USERNAME)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun getSocksPassword(): String? {
+        ensureDefaultSocksCredentials()
         return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
