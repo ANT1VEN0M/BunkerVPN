@@ -30,7 +30,11 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import kotlin.random.Random
+
+internal fun hasCompleteSocksCredentials(username: String?, password: String?): Boolean =
+    !username.isNullOrBlank() && !password.isNullOrBlank()
 
 object SettingsManager {
 
@@ -312,10 +316,12 @@ object SettingsManager {
     }
 
     fun getSocksUsername(): String? {
+        ensureDefaultSocksCredentials()
         return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_USERNAME)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun getSocksPassword(): String? {
+        ensureDefaultSocksCredentials()
         return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
@@ -497,6 +503,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_VPN_DNS, AppConfig.DNS_VPN)
         ensureDefaultValue(AppConfig.PREF_VPN_MTU, AppConfig.VPN_MTU.toString())
         ensureDefaultValue(AppConfig.PREF_SOCKS_PORT, AppConfig.PORT_SOCKS)
+        ensureDefaultSocksCredentials()
         ensureDefaultValue(AppConfig.PREF_REMOTE_DNS, AppConfig.DNS_PROXY)
         ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
         ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
@@ -519,12 +526,33 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
     }
 
+    /**
+     * Ensure the local SOCKS inbound always has credentials.
+     *
+     * Loopback is reachable by other apps on the same Android device, so binding to
+     * localhost alone does not prevent port-scanning apps from using the proxy.
+     * Generate per-install credentials when either field is missing; preserve custom credentials.
+     */
+    private fun ensureDefaultSocksCredentials() {
+        val username = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_USERNAME)?.trim()
+        val password = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()
+        if (!hasCompleteSocksCredentials(username, password)) {
+            MmkvManager.encodeSettings(
+                AppConfig.PREF_SOCKS_USERNAME,
+                "bunker-" + UUID.randomUUID().toString().replace("-", "")
+            )
+            MmkvManager.encodeSettings(
+                AppConfig.PREF_SOCKS_PASSWORD,
+                UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "")
+            )
+        }
+    }
+
     private fun ensureDefaultValue(key: String, default: String) {
         if (MmkvManager.decodeSettingsString(key).isNullOrEmpty()) {
             MmkvManager.encodeSettings(key, default)
         }
     }
-
     private fun migrateHysteria2PinSHA256() {
         // Check if migration has already been done
         val migrationKey = "hysteria2_pin_sha256_migrated"
