@@ -36,6 +36,13 @@ import kotlin.random.Random
 internal fun hasCompleteSocksCredentials(username: String?, password: String?): Boolean =
     !username.isNullOrBlank() && !password.isNullOrBlank()
 
+internal fun generateSocksCredentials(): Pair<String, String> {
+    val username = "bunker-" + UUID.randomUUID().toString().replace("-", "")
+    val password = UUID.randomUUID().toString().replace("-", "") +
+        UUID.randomUUID().toString().replace("-", "")
+    return username to password
+}
+
 object SettingsManager {
 
     @Volatile
@@ -533,18 +540,14 @@ object SettingsManager {
      * localhost alone does not prevent port-scanning apps from using the proxy.
      * Generate per-install credentials when either field is missing; preserve custom credentials.
      */
+    @Synchronized
     private fun ensureDefaultSocksCredentials() {
         val username = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_USERNAME)?.trim()
         val password = MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()
         if (!hasCompleteSocksCredentials(username, password)) {
-            MmkvManager.encodeSettings(
-                AppConfig.PREF_SOCKS_USERNAME,
-                "bunker-" + UUID.randomUUID().toString().replace("-", "")
-            )
-            MmkvManager.encodeSettings(
-                AppConfig.PREF_SOCKS_PASSWORD,
-                UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "")
-            )
+            val (newUsername, newPassword) = generateSocksCredentials()
+            MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_USERNAME, newUsername)
+            MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_PASSWORD, newPassword)
         }
     }
 
