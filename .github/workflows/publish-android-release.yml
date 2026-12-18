@@ -63,6 +63,16 @@ jobs:
           test -s dist/BunkerVPN-universal.apk
           ls -lh dist
 
+      - name: Prepare release body
+        run: |
+          VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
+          NOTES="RELEASE_NOTES_${VERSION}_RU.md"
+          if [ -f "$NOTES" ]; then
+            cp "$NOTES" release_body.md
+          else
+            printf '⚡ **Бункер VPN v%s**\n\nРелиз опубликован вручную после проверки сборки и APK.\n' "$VERSION" > release_body.md
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -73,9 +83,4 @@ jobs:
           prerelease: false
           make_latest: true
           files: dist/*.apk
-          body: |
-            ⚡ **Бункер VPN ${{ inputs.release_tag }}**
-
-            Релиз опубликован вручную после проверки сборки и APK.
-
-            APK собраны с прежней подписью для установки поверх предыдущей версии.
+          body_path: release_body.md
