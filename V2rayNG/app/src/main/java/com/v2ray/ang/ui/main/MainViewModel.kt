@@ -429,9 +429,10 @@ class MainViewModel(
         return servers.filter { cache ->
             val profile = cache.profile
             profile.remarks.matchesPattern(regex, keyword) ||
-                    profile.description.orEmpty().matchesPattern(regex, keyword) ||
-                    profile.server.orEmpty().matchesPattern(regex, keyword) ||
-                    profile.configType.name.matchesPattern(regex, keyword)
+                profile.description.orEmpty().matchesPattern(regex, keyword) ||
+                profile.server.orEmpty().matchesPattern(regex, keyword) ||
+                profile.serverPort.orEmpty().matchesPattern(regex, keyword) ||
+                profile.configType.name.matchesPattern(regex, keyword)
         }
     }
 
