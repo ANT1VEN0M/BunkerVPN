@@ -23,4 +23,13 @@ class SocksCredentialsPolicyTest {
         assertFalse(hasCompleteSocksCredentials("bunker-user", ""))
         assertFalse(hasCompleteSocksCredentials("bunker-user", "   "))
     }
+
+    @Test
+    fun generatedCredentialsAreCompleteAndUnique() {
+        val first = generateSocksCredentials()
+        val second = generateSocksCredentials()
+        assertTrue(hasCompleteSocksCredentials(first.first, first.second))
+        assertTrue(first.first.startsWith("bunker-"))
+        assertTrue(first != second)
+    }
 }
