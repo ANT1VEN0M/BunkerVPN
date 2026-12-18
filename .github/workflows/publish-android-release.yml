@@ -1,14 +1,16 @@
 name: Publish BunkerVPN Android Release
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - ".github/workflows/publish-android-release.yml"
-  workflow_run:
-    workflows: ["Build Bunker VPN APK"]
-    types: [ completed ]
-    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (must match app versionName, e.g. v1.4.13)'
+        required: true
+        type: string
+      source_run_id:
+        description: 'Successful "Build Bunker VPN APK" workflow run ID with signed APK artifacts'
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -16,21 +18,24 @@ permissions:
 
 jobs:
   publish:
-    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
-      SOURCE_RUN_ID: ${{ github.event_name == 'push' && '47635827224' || github.event.workflow_run.id }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
     steps:
-      - name: Checkout the version that was built
+      - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
+          ref: main
 
-      - name: Read app version
-        id: version
+      - name: Validate release tag
         run: |
           VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TARGET_TAG="${{ inputs.release_tag }}"
+          TARGET_VERSION="${TARGET_TAG#v}"
+          if [ "$TARGET_VERSION" != "$VERSION" ]; then
+            echo "::error::Release tag $TARGET_TAG does not match app versionName $VERSION"
+            exit 1
+          fi
           echo "Publishing BunkerVPN v$VERSION from build run $SOURCE_RUN_ID"
 
       - name: Download signed arm64 APK
@@ -38,7 +43,7 @@ jobs:
         with:
           name: BunkerVPN-arm64-v8a
           path: downloaded/arm64
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          run-id: ${{ inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download signed universal APK
@@ -46,7 +51,7 @@ jobs:
         with:
           name: BunkerVPN-universal
           path: downloaded/universal
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          run-id: ${{ inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare release files
@@ -61,19 +66,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: ${{ inputs.release_tag }}
           target_commitish: main
-          name: "Бункер VPN v${{ steps.version.outputs.version }}"
+          name: "Бункер VPN ${{ inputs.release_tag }}"
           draft: false
           prerelease: false
           make_latest: true
           files: dist/*.apk
           body: |
-            ⚡ **Бункер VPN v${{ steps.version.outputs.version }}**
+            ⚡ **Бункер VPN ${{ inputs.release_tag }}**
 
-            Обновление надёжности:
-            - Отключённые подписки больше не оставляют фоновые задачи автообновления.
-            - Синхронизация WorkManager отменяет устаревшие задачи.
-            - APK собраны с прежней подписью для установки поверх предыдущей версии.
+            Релиз опубликован вручную после проверки сборки и APK.
 
-            APK опубликованы автоматически после успешной сборки GitHub Actions.
+            APK собраны с прежней подписью для установки поверх предыдущей версии.
