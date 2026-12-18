@@ -1,7 +1,7 @@
 {
-  "version": "1.4.13",
-  "versionCode": 1053,
-  "tagName": "v1.4.13",
-  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.13/BunkerVPN-arm64-v8a.apk",
-  "releaseNotes": "BunkerVPN v1.4.13: локальный SOCKS-прокси теперь получает уникальные случайные учётные данные при первом запуске или при отсутствии одного из полей. Существующие пользовательские логин и пароль сохраняются. Это закрывает простой доступ к SOCKS через сканирование локального порта; требуется проверка на устройстве и отдельная проверка пользовательских CUSTOM-конфигураций."
+  "version": "1.4.14",
+  "versionCode": 1054,
+  "tagName": "v1.4.14",
+  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.14/BunkerVPN-arm64-v8a.apk",
+  "releaseNotes": "BunkerVPN v1.4.14: поиск серверов теперь учитывает порт. Сохранена защита локального SOCKS из v1.4.13: уникальные случайные логин и пароль, пользовательские данные не перезаписываются. Подпись APK и applicationId не менялись."
 }
