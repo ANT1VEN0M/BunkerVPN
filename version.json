@@ -1,7 +1,7 @@
 {
-  "version": "1.4.14",
-  "versionCode": 1054,
-  "tagName": "v1.4.14",
-  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.14/BunkerVPN-arm64-v8a.apk",
-  "releaseNotes": "BunkerVPN v1.4.14: поиск серверов теперь учитывает порт. Сохранена защита локального SOCKS из v1.4.13: уникальные случайные логин и пароль, пользовательские данные не перезаписываются. Подпись APK и applicationId не менялись."
+  "version": "1.4.15",
+  "versionCode": 1055,
+  "tagName": "v1.4.15",
+  "downloadUrl": "https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-arm64-v8a.apk",
+  "releaseNotes": "BunkerVPN v1.4.15: расширены пулы WARP-эндпоинтов Cloudflare (7 адресов) и портов (880, 2408, 443, 500, 1701, 4500) со случайным выбором для офлайн-профиля. В QS Tile добавлены подзаголовки состояния (подключение, отключение, подключено, выключено) для Android 10+. Подпись APK и applicationId не менялись."
 }
