@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
@@ -28,7 +29,7 @@ class QSTileService : TileService() {
      * Sets the state of the tile.
      * @param state The state to set.
      */
-    fun setState(state: Int) {
+    fun setState(state: Int, subtitleRes: Int? = null) {
         qsTile?.icon = Icon.createWithResource(applicationContext, R.drawable.ic_stat_name)
         if (state == Tile.STATE_INACTIVE) {
             qsTile?.state = Tile.STATE_INACTIVE
@@ -37,7 +38,9 @@ class QSTileService : TileService() {
             qsTile?.state = Tile.STATE_ACTIVE
             qsTile?.label = CoreServiceManager.getRunningServerName()
         }
-
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            qsTile?.subtitle = subtitleRes?.let { getString(it) }
+        }
         qsTile?.updateTile()
     }
 
@@ -49,9 +52,9 @@ class QSTileService : TileService() {
         super.onStartListening()
 
         if (CoreServiceManager.isRunning()) {
-            setState(Tile.STATE_ACTIVE)
+            setState(Tile.STATE_ACTIVE, R.string.tile_subtitle_connected)
         } else {
-            setState(Tile.STATE_INACTIVE)
+            setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_off)
         }
         mMsgReceive = ReceiveMessageHandler(this)
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY)
@@ -81,10 +84,13 @@ class QSTileService : TileService() {
         super.onClick()
         when (qsTile.state) {
             Tile.STATE_INACTIVE -> {
-                LauncherManager.startServiceFromToggle(this)
+                if (LauncherManager.startServiceFromToggle(this)) {
+                    setState(Tile.STATE_ACTIVE, R.string.tile_subtitle_connecting)
+                }
             }
 
             Tile.STATE_ACTIVE -> {
+                setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_disconnecting)
                 LauncherManager.stopService(this)
             }
         }
@@ -98,23 +104,31 @@ class QSTileService : TileService() {
             val context = mReference.get()
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_STATE_RUNNING -> {
-                    context?.setState(Tile.STATE_ACTIVE)
+                    context?.setState(Tile.STATE_ACTIVE, R.string.tile_subtitle_connected)
                 }
 
                 AppConfig.MSG_STATE_NOT_RUNNING -> {
-                    context?.setState(Tile.STATE_INACTIVE)
+                    context?.setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_off)
+                }
+
+                AppConfig.MSG_STATE_START -> {
+                    context?.setState(Tile.STATE_ACTIVE, R.string.tile_subtitle_connecting)
                 }
 
                 AppConfig.MSG_STATE_START_SUCCESS -> {
-                    context?.setState(Tile.STATE_ACTIVE)
+                    context?.setState(Tile.STATE_ACTIVE, R.string.tile_subtitle_connected)
                 }
 
                 AppConfig.MSG_STATE_START_FAILURE -> {
-                    context?.setState(Tile.STATE_INACTIVE)
+                    context?.setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_off)
+                }
+
+                AppConfig.MSG_STATE_STOP -> {
+                    context?.setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_disconnecting)
                 }
 
                 AppConfig.MSG_STATE_STOP_SUCCESS -> {
-                    context?.setState(Tile.STATE_INACTIVE)
+                    context?.setState(Tile.STATE_INACTIVE, R.string.tile_subtitle_off)
                 }
             }
         }

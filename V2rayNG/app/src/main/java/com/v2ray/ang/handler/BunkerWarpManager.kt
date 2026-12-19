@@ -33,6 +33,13 @@ object BunkerWarpManager {
         Triple("8OsHjfdv8YYCzY66JeL7vTE4ZCpPl4BX4Zq+dbznyFU=", "160,98,123", "162.159.192.2")
     )
 
+    // Clean Cloudflare edges validated in the OryvexVPN v5.0.0 reference pool.
+    private val WARP_ENDPOINTS = listOf(
+        "162.159.192.1", "162.159.193.1", "162.159.195.1",
+        "188.114.96.1", "188.114.97.1", "188.114.98.1", "188.114.99.1"
+    )
+    private val WARP_PORTS = listOf("880", "2408", "443", "500", "1701", "4500")
+
     suspend fun generateWarpConfig(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
             // 1. Generate standard X25519 keypair
@@ -153,6 +160,13 @@ object BunkerWarpManager {
         }
     }
 
+    internal fun warpEndpoints(): List<String> = WARP_ENDPOINTS
+
+    internal fun warpPorts(): List<String> = WARP_PORTS
+
+    internal fun pickWarpEndpointAndPort(): Pair<String, String> =
+        WARP_ENDPOINTS.random() to WARP_PORTS.random()
+
     private fun fetchFallbackWarpFromPool(): Boolean {
         val urls = listOf(
             "https://ghfast.top/https://raw.githubusercontent.com/ANT1VEN0M/Bunker-Auto-Engine/main/sub/warp_pool.json",
@@ -203,10 +217,11 @@ object BunkerWarpManager {
     private fun applyEmbeddedWarpProfile(): Boolean {
         return try {
             val selected = EMBEDDED_WARP_POOL.random()
+            val (endpoint, port) = pickWarpEndpointAndPort()
             val profile = ProfileItem.create(EConfigType.WIREGUARD).apply {
-                remarks = "Cloudflare WARP+ (880)"
-                server = selected.third
-                serverPort = "880"
+                remarks = "Cloudflare WARP+ ($port)"
+                server = endpoint
+                serverPort = port
                 secretKey = selected.first
                 publicKey = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
                 localAddress = "172.16.0.2/32"
