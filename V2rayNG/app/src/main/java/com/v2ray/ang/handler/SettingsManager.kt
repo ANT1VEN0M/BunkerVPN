@@ -23,6 +23,7 @@ import com.v2ray.ang.handler.MmkvManager.decodeAllServerList
 import com.v2ray.ang.handler.MmkvManager.decodeServerConfig
 import com.v2ray.ang.handler.MmkvManager.decodeSubsList
 import com.v2ray.ang.handler.MmkvManager.decodeSubscription
+import com.v2ray.ang.handler.MmkvManager.decodeSubscriptions
 import com.v2ray.ang.handler.MmkvManager.encodeSubscription
 import com.v2ray.ang.handler.MmkvManager.removeSubscription
 import com.v2ray.ang.util.JsonUtil
@@ -51,6 +52,7 @@ object SettingsManager {
     fun initApp(context: Context) {
         ensureDefaultSettings()
         ensureDefaultSubscription()
+        migrateLegacyBunkerSubscriptionUrl()
         initRoutingRulesets(context)
         migrateServerListToSubscriptions()
         migrateHysteria2PinSHA256()
@@ -653,6 +655,26 @@ object SettingsManager {
 
 
         // Mark migration as complete
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    /**
+     * Migrates the previous MosHub Bunker subscription URL for user-created subscriptions
+     * while keeping subscription IDs, names and cached server lists intact.
+     */
+    private fun migrateLegacyBunkerSubscriptionUrl() {
+        val legacyUrl = AppConfig.LEGACY_BUNKER_DEFAULT_SUB_URL
+        val newUrl = AppConfig.BUNKER_DEFAULT_SUB_URL
+        if (legacyUrl == newUrl) return
+        val migrationKey = "bunker_subscription_url_migrated_v2"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
+        MmkvManager.decodeSubscriptions().forEach { cache ->
+            val normalized = cache.subscription.url?.trim()?.trimEnd('/')
+            if (normalized == legacyUrl.trim().trimEnd('/')) {
+                cache.subscription.url = newUrl
+                encodeSubscription(cache.guid, cache.subscription)
+            }
+        }
         MmkvManager.encodeSettings(migrationKey, true)
     }
 

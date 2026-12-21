@@ -18,7 +18,8 @@ object AppConfig {
 
     // Default subscription ID for ungrouped servers
     const val DEFAULT_SUBSCRIPTION_ID = "__bunker_subscription__"
-    const val BUNKER_DEFAULT_SUB_URL = "https://hub.mos.ru/akelladejavu/bunker/-/raw/main/BLWL_MIX.txt"
+    const val BUNKER_DEFAULT_SUB_URL = "https://hub.mos.ru/akelladejavu/bunker-premium/-/raw/main/pass_b64.txt"
+    const val LEGACY_BUNKER_DEFAULT_SUB_URL = "https://hub.mos.ru/akelladejavu/bunker/-/raw/main/BLWL_MIX.txt"
     const val PREF_STEALTH_MODE = "pref_stealth_mode"
 
     /** Preferences mapped to MMKV storage. */

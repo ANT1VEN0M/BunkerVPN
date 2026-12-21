@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🐈‍⬛ Bunker VPN for Android (v1.4.15)
+# 🐈‍⬛ Bunker VPN for Android (v1.4.16)
 
 **Флагманский Android VPN-клиент экосистемы «Бункер Кота» на базе Xray Core Lite и Jetpack Compose.**  
 Создан для скоростного и безотказного обхода любых типов блокировок ТСПУ РКН в России.
 
 [![Release](https://img.shields.io/github/v/release/ANT1VEN0M/BunkerVPN?color=7C3AED&label=Релиз&style=for-the-badge)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
 [![Platform](https://img.shields.io/badge/Платформа-Android_8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
-[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-arm64-v8a.apk)
+[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk)
 
 <br/>
 
@@ -32,7 +32,7 @@
   </a>
   &nbsp;
   <a href="https://github.com/ANT1VEN0M/BunkerVPN-Windows">
-    <img src="https://img.shields.io/badge/💻_Windows_PC-v1.0.20-00E676?style=for-the-badge&logo=windows&logoColor=white" alt="BunkerVPN Windows"/>
+    <img src="https://img.shields.io/badge/💻_Windows_PC-v1.0.21-00E676?style=for-the-badge&logo=windows&logoColor=white" alt="BunkerVPN Windows"/>
   </a>
   &nbsp;
   <a href="https://ant1ven0m.github.io/Bunker-Auto-Engine/">
@@ -44,7 +44,16 @@
 
 ---
 
-## ⚡ Что нового в версии v1.4.15
+## ⚡ Что нового в версии v1.4.16
+
+- **Надёжный спидтест:** переведён на OkHttp с работой через локальный HTTP-прокси, корректной proxy-аутентификацией и отменой запросов при остановке.
+- **Ping через тот же путь:** замер задержки идёт через локальный прокси, отменённые проверки не остаются в фоне.
+- **Актуальная подписка:** старая ссылка Bunker MIX в настройках автоматически мигрирует на источник Bunker Premium.
+- **Исправление прокси-порта:** при незапущенном ядре VPN больше не передаётся неверный порт.
+- **Тесты и дизайн:** добавлены unit-тесты спидтеста, обновлён главный экран с фирменными градиентами и акцентами.
+- **Совместимость:** applicationId и подпись релизного APK не менялись, обновление устанавливается поверх предыдущей версии.
+
+## ⚡ Что нового в версии v1.4.16
 
 - **Расширенные пулы WARP:** 7 резервных Cloudflare-эндпоинтов и 6 портов (880, 2408, 443, 500, 1701, 4500); для встроенного офлайн-профиля случайно выбираются endpoint и порт.
 - **QS Tile со статусом:** на Android 10+ плитка быстрых настроек показывает подзаголовок текущего состояния — «Подключение…», «Отключение…», «Подключено», «Выключено».
@@ -140,28 +149,28 @@
 
 ---
 
-## 📦 Скачать BunkerVPN v1.4.15
+## 📦 Скачать BunkerVPN v1.4.16
 
 | Версия APK | Назначение | Прямая ссылка (РФ без VPN) | GitHub Release |
 | :--- | :--- | :--- | :--- |
-| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-arm64-v8a.apk) |
-| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.15/BunkerVPN-universal.apk) |
+| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk) |
+| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-universal.apk) |
 
 ---
 
-- 🚀 **OnPulse (Android v0.6.5):** [отдельный VPN-клиент на Xray](https://github.com/ANT1VEN0M/OnPulse) — [скачать APK](https://github.com/ANT1VEN0M/OnPulse/releases/download/v0.6.5/OnPulse.apk).
-## 📡 Сетевой монитор: Bunker URL Test (v1.1.9 Universal)
+- 🚀 **OnPulse (Android v0.6.6):** [отдельный VPN-клиент на Xray](https://github.com/ANT1VEN0M/OnPulse) — [скачать APK](https://github.com/ANT1VEN0M/OnPulse/releases/download/v0.6.6/OnPulse.apk).
+## 📡 Сетевой монитор: Bunker URL Test (v1.1.10 Universal)
 
 Автономный Live Network Monitor доступности интернет-сервисов и блокировок ТСПУ для Android:
 * 👉 **[Репозиторий Bunker-Url-Test](https://github.com/ANT1VEN0M/Bunker-Url-Test)**
 * 📐 **Edge-to-Edge UI:** нативная обработка WindowInsets под статус-бар и вырезы экрана.
 * ⚡ **Параллельная асинхронная проверка coroutines:** мгновенный опрос встроенных сервисов (Google, Telegram, Instagram, YouTube, Cloudflare, Gstatic, Firefox) за 1–2 секунды без зависаний.
 * 🔐 **Постоянный релизный ключ:** универсальный APK с подписью V1+V2 (до 2054 года) для бесшовных обновлений поверх любых версий.
-* 📥 **Скачать APK (v1.1.9):** [Bunker-Url-Test-v1.1.9-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.9/Bunker-Url-Test-v1.1.9-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.9)
+* 📥 **Скачать APK (v1.1.10):** [Bunker-Url-Test-v1.1.10-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.10/Bunker-Url-Test-v1.1.10-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.10)
 
 ---
 
-## 💻 Клиент для ПК: BunkerVPN for Windows (v1.0.20)
+## 💻 Клиент для ПК: BunkerVPN for Windows (v1.0.21)
 
 Теперь у Бункера есть собственный мощный и лёгкий нативный клиент для компьютеров и ноутбуков (Windows 10 / 11):
 * 👉 **[Репозиторий BunkerVPN-Windows](https://github.com/ANT1VEN0M/BunkerVPN-Windows)**
@@ -171,7 +180,7 @@
 * 🛡️ **Real TLS Handshake Ping:** заменён слепой TCP-коннект на реальное TLS-рукопожатие. Недоступные серверы получают `—` и не поднимаются наверх.
 * 🛡️ **Anti-Freeze при отключении:** процесс отключения переведён в полностью асинхронный фоновый поток.
 * 🔄 **1-Click Автообновление & Трей:** сворачивается возле часов, автозапуск, автообновление в один клик.
-* 📥 **Скачать v1.0.20:** [Установщик (Setup.exe)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.20/BunkerVPN-Windows-v1.0.20-Setup.exe) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.20/BunkerVPN-Windows-v1.0.20-Setup.exe))* | [Портативная версия (ZIP)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.20/BunkerVPN-Windows-v1.0.20-Portable.zip) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.20/BunkerVPN-Windows-v1.0.20-Portable.zip))*
+* 📥 **Скачать v1.0.21:** [Установщик (Setup.exe)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Setup.exe) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Setup.exe))* | [Портативная версия (ZIP)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Portable.zip) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Portable.zip))*
 
 ---
 

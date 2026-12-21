@@ -45,6 +45,7 @@ import com.v2ray.ang.R
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
@@ -229,7 +230,7 @@ private fun MainAdvancedScreen(
             show = showSpeedtestDialog,
             onDismiss = { showSpeedtestDialog = false },
             serverName = mainViewModel.getSelectedServerRemarks(),
-            proxyPort = SettingsManager.getHttpPort()
+            proxyPort = if (CoreServiceManager.isRunning()) SettingsManager.getHttpPort() else 0
         )
     }
 
