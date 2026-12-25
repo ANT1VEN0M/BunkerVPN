@@ -61,7 +61,7 @@
             android:ellipsize="end"
             android:singleLine="true"
             android:text="↓ 0 B/s  •  ↑ 0 B/s"
-            android:textColor="#A78BFA"
+            android:textColor="#CBD5E1"
             android:textSize="9sp" />
     </LinearLayout>
 

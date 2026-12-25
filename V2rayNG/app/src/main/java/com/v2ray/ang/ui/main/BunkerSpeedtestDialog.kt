@@ -114,7 +114,7 @@ fun BunkerSpeedtestDialog(
                         text = stringResource(R.string.bunker_speedtest_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFE9D5FF),
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.sp
                     )
                 }
@@ -141,17 +141,17 @@ fun BunkerSpeedtestDialog(
                 }
 
                 val speedColor = when (progressState.stage) {
-                    SpeedtestStage.COMPLETED -> Color(0xFF10B981)
-                    SpeedtestStage.TESTING_DOWNLOAD -> Color(0xFF38BDF8)
-                    SpeedtestStage.FAILED -> Color(0xFFEF4444)
-                    else -> Color(0xFFA78BFA)
+                    SpeedtestStage.COMPLETED -> MaterialTheme.colorScheme.secondary
+                    SpeedtestStage.TESTING_DOWNLOAD -> MaterialTheme.colorScheme.tertiary
+                    SpeedtestStage.FAILED -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary
                 }
 
                 Box(
                     modifier = Modifier
                         .size(150.dp)
                         .clip(RoundedCornerShape(75.dp))
-                        .background(Color(0xFF1C1333))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .border(2.dp, speedColor.copy(alpha = 0.4f), RoundedCornerShape(75.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -190,7 +190,7 @@ fun BunkerSpeedtestDialog(
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
                     color = speedColor,
-                    trackColor = Color(0xFF261846)
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
