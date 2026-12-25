@@ -52,18 +52,6 @@ enum class BunkerThemePalette(
     val cardColor: Color,
     val accentActiveColor: Color
 ) {
-    CYBER_VIOLET(
-        id = "cyber_violet",
-        titleRes = R.string.theme_cyber_purple,
-        title = "🔮 Cyber Purple",
-        primaryColor = Color(0xFFA855F7),
-        secondaryColor = Color(0xFFC084FC),
-        tertiaryColor = Color(0xFF818CF8),
-        backgroundColor = Color(0xFF0B0912),
-        surfaceColor = Color(0xFF120F1D),
-        cardColor = Color(0xFF201B30),
-        accentActiveColor = Color(0xFFA855F7)
-    ),
     EMERALD_MATRIX(
         id = "emerald_matrix",
         titleRes = R.string.theme_emerald_matrix,
@@ -127,7 +115,6 @@ enum class BunkerThemePalette(
 
     val notifColorInt: Int
         get() = when (this) {
-            CYBER_VIOLET -> 0xFF7C3AED.toInt()
             EMERALD_MATRIX -> 0xFF10B981.toInt()
             ARCTIC_CYAN -> 0xFF06B6D4.toInt()
             CYBER_AMBER -> 0xFFF59E0B.toInt()
@@ -137,12 +124,12 @@ enum class BunkerThemePalette(
 
     companion object {
         fun fromId(id: String?): BunkerThemePalette {
-            return entries.find { it.id.equals(id, ignoreCase = true) } ?: CYBER_VIOLET
+            return entries.find { it.id.equals(id, ignoreCase = true) } ?: STEALTH_MONO
         }
     }
 }
 
-val LocalThemePalette = compositionLocalOf { BunkerThemePalette.CYBER_VIOLET }
+val LocalThemePalette = compositionLocalOf { BunkerThemePalette.STEALTH_MONO }
 
 fun buildDarkColorScheme(palette: BunkerThemePalette): ColorScheme {
     return darkColorScheme(
