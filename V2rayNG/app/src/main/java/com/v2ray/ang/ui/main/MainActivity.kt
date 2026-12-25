@@ -213,7 +213,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 onResetWallpaper = {
                     showThemeDialog = false
                     ThemeManager.setCustomWallpaper(null)
-                    toastSuccess("Фон сброшен на стандартный Cyber Purple")
+                    toastSuccess("Фон сброшен на стандартную чёрную тему")
                 }
             )
         }
