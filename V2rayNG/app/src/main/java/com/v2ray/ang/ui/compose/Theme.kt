@@ -3,7 +3,6 @@ package com.v2ray.ang.ui.compose
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.v2ray.ang.AppConfig
@@ -237,11 +233,6 @@ object ThemeManager {
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    private val _dynamicColorEnabled = MutableStateFlow(
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, false)
-    )
-    val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
-
     private val _themePalette = MutableStateFlow(
         BunkerThemePalette.fromId(
             MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
@@ -269,17 +260,8 @@ object ThemeManager {
         _isStealthMode.value = enabled
     }
 
-    fun setDynamicColorEnabled(enabled: Boolean) {
-        MmkvManager.encodeSettings(AppConfig.PREF_DYNAMIC_COLOR, enabled)
-        _dynamicColorEnabled.value = enabled
-    }
-
     fun setThemePalette(palette: BunkerThemePalette) {
         MmkvManager.encodeSettings(AppConfig.PREF_THEME_PALETTE, palette.id)
-        // Explicit user choice disables dynamic wallpaper override
-        if (_dynamicColorEnabled.value) {
-            setDynamicColorEnabled(false)
-        }
         _themePalette.value = palette
     }
 
@@ -295,8 +277,6 @@ object ThemeManager {
     fun refresh() {
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
-        _dynamicColorEnabled.value =
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, false)
         _themePalette.value =
             BunkerThemePalette.fromId(
                 MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
@@ -376,13 +356,11 @@ fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
     val currentPalette by ThemeManager.themePalette.collectAsState()
     val wallpaperPath by ThemeManager.customWallpaper.collectAsState()
     val isStealth by ThemeManager.isStealthMode.collectAsState()
     val hasWallpaper = !wallpaperPath.isNullOrBlank()
 
-    val context = LocalContext.current
     val stealthDarkColorScheme = darkColorScheme(
         primary = Color(0xFF38BDF8),
         onPrimary = Color.Black,
@@ -407,9 +385,6 @@ fun AppTheme(
 
     val baseColorScheme = when {
         isStealth && darkTheme -> stealthDarkColorScheme
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
         darkTheme -> buildDarkColorScheme(currentPalette)
         else -> buildLightColorScheme(currentPalette)
     }
