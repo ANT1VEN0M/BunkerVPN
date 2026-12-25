@@ -227,17 +227,22 @@ val toastInfoBg = Color(0xD93F51B5) // Indigo Blue
 val toastIconCircleBg = Color(0x33FFFFFF) // Semi-transparent White
 val toastTextColor = Color.White // White
 
+private fun loadThemePalette(): BunkerThemePalette {
+    val storedId = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
+    val palette = BunkerThemePalette.fromId(storedId)
+    if (storedId.equals("cyber_violet", ignoreCase = true)) {
+        MmkvManager.encodeSettings(AppConfig.PREF_THEME_PALETTE, palette.id)
+    }
+    return palette
+}
+
 object ThemeManager {
     private val _themeMode = MutableStateFlow(
         MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    private val _themePalette = MutableStateFlow(
-        BunkerThemePalette.fromId(
-            MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
-        )
-    )
+    private val _themePalette = MutableStateFlow(loadThemePalette())
     val themePalette: StateFlow<BunkerThemePalette> = _themePalette.asStateFlow()
 
     private val _customWallpaper = MutableStateFlow(
@@ -277,10 +282,7 @@ object ThemeManager {
     fun refresh() {
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
-        _themePalette.value =
-            BunkerThemePalette.fromId(
-                MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
-            )
+        _themePalette.value = loadThemePalette()
         _customWallpaper.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_WALLPAPER)?.takeIf { it.isNotBlank() }
         _isStealthMode.value =
