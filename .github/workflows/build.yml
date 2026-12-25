@@ -105,8 +105,14 @@ jobs:
         done
         KEY_DIR="$RUNNER_TEMP/bunker-vpn-signing"
         mkdir -p "$KEY_DIR"
-        if ! printf '%s' "$BUNKER_VPN_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEY_DIR/bunker-vpn-release.jks"; then
-          echo "::error::BUNKER_VPN_KEYSTORE_BASE64 is not valid raw Base64. Paste only the Base64 text, without quotes or data-URL prefix."
+        KEYSTORE_B64="$(printf '%s' "$BUNKER_VPN_KEYSTORE_BASE64" | tr -d '[:space:]' | tr '_-' '/+')"
+        case $((${#KEYSTORE_B64} % 4)) in
+          1) echo "::error::BUNKER_VPN_KEYSTORE_BASE64 has an invalid Base64 length."; exit 1 ;;
+          2) KEYSTORE_B64="${KEYSTORE_B64}==" ;;
+          3) KEYSTORE_B64="${KEYSTORE_B64}=" ;;
+        esac
+        if ! printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEY_DIR/bunker-vpn-release.jks"; then
+          echo "::error::BUNKER_VPN_KEYSTORE_BASE64 is invalid. Paste only raw Base64 text, without quotes or a data-URL prefix."
           exit 1
         fi
         test -s "$KEY_DIR/bunker-vpn-release.jks"
