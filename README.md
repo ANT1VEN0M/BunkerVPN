@@ -229,3 +229,19 @@
   * ▫️ 3 рекламных поста — **120 ₽**
   * ▫️ Закреп на 24 часа — **+30 ₽**
 * 📩 **По вопросам рекламы и сотрудничества:** [@k0tlux](https://t.me/k0tlux)
+
+## Сборка из исходников
+
+Android-проект лежит в каталоге `V2rayNG/`. Нужны JDK 21 и Android SDK:
+
+```bash
+cd V2rayNG
+export ANDROID_HOME=/opt/android-sdk
+./gradlew :app:testPlaystoreDebugUnitTest :app:assemblePlaystoreDebug
+```
+
+Релизная сборка подписывается ключом владельца (см. `SIGNING_SETUP_RU.md`), ключ в репозитории не хранится.
+
+## Лицензия
+
+Проект распространяется под лицензией GNU GPL v3.0 — текст в файле [LICENSE](LICENSE). Сторонние компоненты (v2rayNG, Xray core и др.) сохраняют свои лицензии.
