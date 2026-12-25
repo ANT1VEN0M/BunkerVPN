@@ -3,7 +3,6 @@ package com.v2ray.ang.ui.compose
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.v2ray.ang.AppConfig
@@ -52,18 +48,6 @@ enum class BunkerThemePalette(
     val cardColor: Color,
     val accentActiveColor: Color
 ) {
-    CYBER_VIOLET(
-        id = "cyber_violet",
-        titleRes = R.string.theme_cyber_purple,
-        title = "🔮 Cyber Purple",
-        primaryColor = Color(0xFFA855F7),
-        secondaryColor = Color(0xFFC084FC),
-        tertiaryColor = Color(0xFF818CF8),
-        backgroundColor = Color(0xFF0B0912),
-        surfaceColor = Color(0xFF120F1D),
-        cardColor = Color(0xFF201B30),
-        accentActiveColor = Color(0xFFA855F7)
-    ),
     EMERALD_MATRIX(
         id = "emerald_matrix",
         titleRes = R.string.theme_emerald_matrix,
@@ -127,7 +111,6 @@ enum class BunkerThemePalette(
 
     val notifColorInt: Int
         get() = when (this) {
-            CYBER_VIOLET -> 0xFF7C3AED.toInt()
             EMERALD_MATRIX -> 0xFF10B981.toInt()
             ARCTIC_CYAN -> 0xFF06B6D4.toInt()
             CYBER_AMBER -> 0xFFF59E0B.toInt()
@@ -137,12 +120,12 @@ enum class BunkerThemePalette(
 
     companion object {
         fun fromId(id: String?): BunkerThemePalette {
-            return entries.find { it.id.equals(id, ignoreCase = true) } ?: CYBER_VIOLET
+            return entries.find { it.id.equals(id, ignoreCase = true) } ?: STEALTH_MONO
         }
     }
 }
 
-val LocalThemePalette = compositionLocalOf { BunkerThemePalette.CYBER_VIOLET }
+val LocalThemePalette = compositionLocalOf { BunkerThemePalette.STEALTH_MONO }
 
 fun buildDarkColorScheme(palette: BunkerThemePalette): ColorScheme {
     return darkColorScheme(
@@ -240,9 +223,18 @@ val toastNormalBgLight = Color(0xD9353A3E) // Dark Gray
 val toastNormalBgDark = Color(0xD94A4F54) // Darker Gray
 val toastSuccessBg = Color(0xD9388E3C) // Green
 val toastErrorBg = Color(0xD9D50000) // Red
-val toastInfoBg = Color(0xD93F51B5) // Indigo Blue
+val toastInfoBg = Color(0xD90E7490) // Deep Teal
 val toastIconCircleBg = Color(0x33FFFFFF) // Semi-transparent White
 val toastTextColor = Color.White // White
+
+private fun loadThemePalette(): BunkerThemePalette {
+    val storedId = MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
+    val palette = BunkerThemePalette.fromId(storedId)
+    if (storedId.equals("cyber_violet", ignoreCase = true)) {
+        MmkvManager.encodeSettings(AppConfig.PREF_THEME_PALETTE, palette.id)
+    }
+    return palette
+}
 
 object ThemeManager {
     private val _themeMode = MutableStateFlow(
@@ -250,16 +242,7 @@ object ThemeManager {
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    private val _dynamicColorEnabled = MutableStateFlow(
-        MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, false)
-    )
-    val dynamicColorEnabled: StateFlow<Boolean> = _dynamicColorEnabled.asStateFlow()
-
-    private val _themePalette = MutableStateFlow(
-        BunkerThemePalette.fromId(
-            MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
-        )
-    )
+    private val _themePalette = MutableStateFlow(loadThemePalette())
     val themePalette: StateFlow<BunkerThemePalette> = _themePalette.asStateFlow()
 
     private val _customWallpaper = MutableStateFlow(
@@ -282,17 +265,8 @@ object ThemeManager {
         _isStealthMode.value = enabled
     }
 
-    fun setDynamicColorEnabled(enabled: Boolean) {
-        MmkvManager.encodeSettings(AppConfig.PREF_DYNAMIC_COLOR, enabled)
-        _dynamicColorEnabled.value = enabled
-    }
-
     fun setThemePalette(palette: BunkerThemePalette) {
         MmkvManager.encodeSettings(AppConfig.PREF_THEME_PALETTE, palette.id)
-        // Explicit user choice disables dynamic wallpaper override
-        if (_dynamicColorEnabled.value) {
-            setDynamicColorEnabled(false)
-        }
         _themePalette.value = palette
     }
 
@@ -308,12 +282,7 @@ object ThemeManager {
     fun refresh() {
         _themeMode.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
-        _dynamicColorEnabled.value =
-            MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, false)
-        _themePalette.value =
-            BunkerThemePalette.fromId(
-                MmkvManager.decodeSettingsString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
-            )
+        _themePalette.value = loadThemePalette()
         _customWallpaper.value =
             MmkvManager.decodeSettingsString(AppConfig.PREF_CUSTOM_WALLPAPER)?.takeIf { it.isNotBlank() }
         _isStealthMode.value =
@@ -389,13 +358,11 @@ fun AppTheme(
     darkTheme: Boolean = resolveDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
     val currentPalette by ThemeManager.themePalette.collectAsState()
     val wallpaperPath by ThemeManager.customWallpaper.collectAsState()
     val isStealth by ThemeManager.isStealthMode.collectAsState()
     val hasWallpaper = !wallpaperPath.isNullOrBlank()
 
-    val context = LocalContext.current
     val stealthDarkColorScheme = darkColorScheme(
         primary = Color(0xFF38BDF8),
         onPrimary = Color.Black,
@@ -420,9 +387,6 @@ fun AppTheme(
 
     val baseColorScheme = when {
         isStealth && darkTheme -> stealthDarkColorScheme
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
         darkTheme -> buildDarkColorScheme(currentPalette)
         else -> buildLightColorScheme(currentPalette)
     }

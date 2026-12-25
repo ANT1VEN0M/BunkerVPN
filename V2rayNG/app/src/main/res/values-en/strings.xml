@@ -643,12 +643,12 @@
     <string name="bunker_filter_speedtest">Speedtest</string>
     <string name="bunker_filter_update_nodes">Update nodes</string>
     <string name="bunker_filter_ui_theme">UI Theme</string>
-    <string name="bunker_filter_ui_theme_desc">Cyber Purple, Light Contrast, Neon</string>
+    <string name="bunker_filter_ui_theme_desc">Black Titan, Light Contrast, Neon</string>
     <string name="bunker_filter_sec_services">QUICK ACCESS TO SERVICES</string>
 
     <!-- Bunker Custom Wallpaper & Themes Dialog -->
     <string name="bunker_custom_theme_title">Custom Wallpaper &amp; Themes 🎨</string>
-    <string name="bunker_custom_theme_has_wallpaper">Custom background is currently set. You can choose another image or restore default Cyber Purple theme.</string>
+    <string name="bunker_custom_theme_has_wallpaper">Custom background is currently set. You can choose another image or restore the default Black Titan theme.</string>
     <string name="bunker_custom_theme_no_wallpaper">You can set any image or photo from your gallery as the app background with adaptive opacity.</string>
     <string name="bunker_custom_theme_pick">Choose wallpaper from gallery 🖼️</string>
     <string name="bunker_custom_theme_reset">Reset wallpaper (AMOLED) 🔄</string>
@@ -672,7 +672,6 @@
     <string name="bunker_theme_dialog_title">🎨 Bunker Color Theme</string>
     <string name="bunker_theme_dialog_subtitle">Select neon theme palette:</string>
     <string name="bunker_theme_done">Done</string>
-    <string name="theme_cyber_purple">🔮 Cyber Purple</string>
     <string name="theme_emerald_matrix">⚡ Emerald Matrix</string>
     <string name="theme_arctic_cyan">❄️ Arctic Cyan</string>
     <string name="theme_amber_neon">🌇 Amber Neon</string>

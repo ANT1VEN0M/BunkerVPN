@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🐈‍⬛ Bunker VPN for Android (v1.4.16)
+# 🐈‍⬛ Bunker VPN for Android (v1.4.17)
 
 **Флагманский Android VPN-клиент экосистемы «Бункер Кота» на базе Xray Core Lite и Jetpack Compose.**  
 Создан для скоростного и безотказного обхода любых типов блокировок ТСПУ РКН в России.
 
-[![Release](https://img.shields.io/github/v/release/ANT1VEN0M/BunkerVPN?color=7C3AED&label=Релиз&style=for-the-badge)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
+[![Release](https://img.shields.io/github/v/release/ANT1VEN0M/BunkerVPN?color=DC2626&label=Релиз&style=for-the-badge)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
 [![Platform](https://img.shields.io/badge/Платформа-Android_8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ANT1VEN0M/BunkerVPN/releases/latest)
-[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk)
+[![Direct Mirror](https://img.shields.io/badge/Зеркало_РФ-ghfast.top-00ADD8?style=for-the-badge)](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.17/BunkerVPN-arm64-v8a.apk)
 
 <br/>
 
@@ -25,7 +25,7 @@
   </a>
   &nbsp;
   <a href="https://t.me/BUNKER_K0TA">
-    <img src="https://img.shields.io/badge/💬_Чат-BUNKER__K0TA-7C3AED?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Chat"/>
+    <img src="https://img.shields.io/badge/💬_Чат-BUNKER__K0TA-DC2626?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Chat"/>
   </a>
   &nbsp;
   <a href="https://github.com/ANT1VEN0M/BunkerVPN-Windows">
@@ -41,8 +41,11 @@
 
 ---
 
-## ⚡ Что нового в версии v1.4.16
+## ⚡ Что нового в версии v1.4.17
 
+- **Без фиолетового:** удалена фиолетовая палитра Cyber Purple. По умолчанию включена Black Titan — чёрная AMOLED-тема; ранее сохранённый `cyber_violet` автоматически переходит на неё.
+- **Палитры:** оставлены Emerald Matrix, Arctic Cyan, Amber Neon, Blood Ruby и Black Titan.
+- **Фиксированные цвета:** отключены динамические цвета Android 12+, чтобы системная палитра обоев не перекрашивала интерфейс в фиолетовый или другие случайные оттенки.
 - **Надёжный спидтест:** переведён на OkHttp с работой через локальный HTTP-прокси, корректной proxy-аутентификацией и отменой запросов при остановке.
 - **Ping через тот же путь:** замер задержки идёт через локальный прокси, отменённые проверки не остаются в фоне.
 - **Актуальная подписка:** старая ссылка Bunker MIX в настройках автоматически мигрирует на источник Bunker Premium.
@@ -144,12 +147,12 @@
 
 ---
 
-## 📦 Скачать BunkerVPN v1.4.16
+## 📦 Скачать BunkerVPN v1.4.17
 
 | Версия APK | Назначение | Прямая ссылка (РФ без VPN) | GitHub Release |
 | :--- | :--- | :--- | :--- |
-| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-arm64-v8a.apk) |
-| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.16/BunkerVPN-universal.apk) |
+| **BunkerVPN-arm64-v8a.apk** | 99% современных смартфонов | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.17/BunkerVPN-arm64-v8a.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.17/BunkerVPN-arm64-v8a.apk) |
+| **BunkerVPN-universal.apk** | Все архитектуры и эмуляторы | [⚡ Скачать с ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.17/BunkerVPN-universal.apk) | [GitHub](https://github.com/ANT1VEN0M/BunkerVPN/releases/download/v1.4.17/BunkerVPN-universal.apk) |
 
 ---
 

@@ -122,7 +122,7 @@ fun CountryFilterBar(
             }
 
             val border = if (isSelected) {
-                BorderStroke(1.5.dp, Color(0xFFC084FC)) // Light Purple glow border
+                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
             } else {
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             }

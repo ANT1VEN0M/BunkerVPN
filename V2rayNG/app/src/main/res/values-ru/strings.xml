@@ -647,12 +647,12 @@
     <string name="bunker_filter_speedtest">Спидтест</string>
     <string name="bunker_filter_update_nodes">Обновить узлы</string>
     <string name="bunker_filter_ui_theme">Тема оформления</string>
-    <string name="bunker_filter_ui_theme_desc">Кибер-фиолетовая, Изумруд, Арктика, Неон</string>
+    <string name="bunker_filter_ui_theme_desc">Black Titan, Изумруд, Арктика, Янтарь, Рубин</string>
     <string name="bunker_filter_sec_services">БЫСТРЫЙ ДОСТУП К СЕРВИСАМ</string>
 
     <!-- Bunker Custom Wallpaper & Themes Dialog -->
     <string name="bunker_custom_theme_title">Свои обои и темы 🎨</string>
-    <string name="bunker_custom_theme_has_wallpaper">Сейчас установлен собственный фон. Вы можете выбрать другое изображение или вернуть стандартную тему Cyber Purple.</string>
+    <string name="bunker_custom_theme_has_wallpaper">Сейчас установлен собственный фон. Вы можете выбрать другое изображение или вернуть стандартную тему Black Titan.</string>
     <string name="bunker_custom_theme_no_wallpaper">Вы можете установить любое изображение или фото из галереи в качестве фона для приложения с адаптивной прозрачностью.</string>
     <string name="bunker_custom_theme_pick">Выбрать обои из галереи 🖼️</string>
     <string name="bunker_custom_theme_reset">Сбросить обои (AMOLED) 🔄</string>
@@ -676,7 +676,6 @@
     <string name="bunker_theme_dialog_title">🎨 Цветовая тема Бункера</string>
     <string name="bunker_theme_dialog_subtitle">Выберите неоновую палитру оформления:</string>
     <string name="bunker_theme_done">Готово</string>
-    <string name="theme_cyber_purple">🔮 Кибер Фиолетовый</string>
     <string name="theme_emerald_matrix">⚡ Изумрудная Матрица</string>
     <string name="theme_arctic_cyan">❄️ Арктический Циан</string>
     <string name="theme_amber_neon">🌇 Янтарный Неон</string>
