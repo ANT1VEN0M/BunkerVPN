@@ -169,7 +169,7 @@ fun SettingsScreen(
         )
     }
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
-    var themePalette by rememberMmkvString(AppConfig.PREF_THEME_PALETTE, AppConfig.DEFAULT_THEME_PALETTE)
+    var themePalette by remember { mutableStateOf(ThemeManager.themePalette.value.id) }
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
     var preferIpv6 by rememberMmkvBool(AppConfig.PREF_PREFER_IPV6, false)
