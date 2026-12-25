@@ -219,7 +219,6 @@ fun SettingsScreen(
 
     val themePaletteEntries = stringArrayResource(R.array.bunker_theme_palette_entries).toList()
     val themePaletteValues = listOf(
-        "cyber_violet",
         "emerald_matrix",
         "arctic_cyan",
         "cyber_amber",
