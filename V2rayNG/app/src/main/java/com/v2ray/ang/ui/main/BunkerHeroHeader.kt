@@ -205,7 +205,7 @@ private fun CyberTrafficWave(
 
     val barCount = 14
     val cyanColor = Color(0xFF06B6D4)
-    val purpleColor = MaterialTheme.colorScheme.primary
+    val accentColor = MaterialTheme.colorScheme.primary
     val emeraldColor = Color(0xFF10B981)
 
     Row(
@@ -234,7 +234,7 @@ private fun CyberTrafficWave(
             val barAlpha = if (!isRunning) 0.25f else (0.55f + 0.45f * normalizedSine)
             val barColor = when {
                 i % 3 == 0 -> cyanColor
-                i % 3 == 1 -> purpleColor
+                i % 3 == 1 -> accentColor
                 else -> emeraldColor
             }
 
