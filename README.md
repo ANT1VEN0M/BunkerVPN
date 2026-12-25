@@ -32,7 +32,7 @@
   </a>
   &nbsp;
   <a href="https://github.com/ANT1VEN0M/BunkerVPN-Windows">
-    <img src="https://img.shields.io/badge/💻_Windows_PC-v1.0.21-00E676?style=for-the-badge&logo=windows&logoColor=white" alt="BunkerVPN Windows"/>
+    <img src="https://img.shields.io/badge/💻_Windows_PC-v1.0.25-00E676?style=for-the-badge&logo=windows&logoColor=white" alt="BunkerVPN Windows"/>
   </a>
   &nbsp;
   <a href="https://ant1ven0m.github.io/Bunker-Auto-Engine/">
@@ -52,8 +52,6 @@
 - **Исправление прокси-порта:** при незапущенном ядре VPN больше не передаётся неверный порт.
 - **Тесты и дизайн:** добавлены unit-тесты спидтеста, обновлён главный экран с фирменными градиентами и акцентами.
 - **Совместимость:** applicationId и подпись релизного APK не менялись, обновление устанавливается поверх предыдущей версии.
-
-## ⚡ Что нового в версии v1.4.16
 
 - **Расширенные пулы WARP:** 7 резервных Cloudflare-эндпоинтов и 6 портов (880, 2408, 443, 500, 1701, 4500); для встроенного офлайн-профиля случайно выбираются endpoint и порт.
 - **QS Tile со статусом:** на Android 10+ плитка быстрых настроек показывает подзаголовок текущего состояния — «Подключение…», «Отключение…», «Подключено», «Выключено».
@@ -170,7 +168,7 @@
 
 ---
 
-## 💻 Клиент для ПК: BunkerVPN for Windows (v1.0.21)
+## 💻 Клиент для ПК: BunkerVPN for Windows (v1.0.25)
 
 Теперь у Бункера есть собственный мощный и лёгкий нативный клиент для компьютеров и ноутбуков (Windows 10 / 11):
 * 👉 **[Репозиторий BunkerVPN-Windows](https://github.com/ANT1VEN0M/BunkerVPN-Windows)**
@@ -180,7 +178,7 @@
 * 🛡️ **Real TLS Handshake Ping:** заменён слепой TCP-коннект на реальное TLS-рукопожатие. Недоступные серверы получают `—` и не поднимаются наверх.
 * 🛡️ **Anti-Freeze при отключении:** процесс отключения переведён в полностью асинхронный фоновый поток.
 * 🔄 **1-Click Автообновление & Трей:** сворачивается возле часов, автозапуск, автообновление в один клик.
-* 📥 **Скачать v1.0.21:** [Установщик (Setup.exe)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Setup.exe) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Setup.exe))* | [Портативная версия (ZIP)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Portable.zip) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.21/BunkerVPN-Windows-v1.0.21-Portable.zip))*
+* 📥 **Скачать v1.0.25:** [Установщик (Setup.exe)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.25/BunkerVPN-Windows-v1.0.25-Setup.exe) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.25/BunkerVPN-Windows-v1.0.25-Setup.exe))* | [Портативная версия (ZIP)](https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.25/BunkerVPN-Windows-v1.0.25-Portable.zip) *(Зеркало РФ: [ghfast.top](https://ghfast.top/https://github.com/ANT1VEN0M/BunkerVPN-Windows/releases/download/v1.0.25/BunkerVPN-Windows-v1.0.25-Portable.zip))*
 
 ---
 
