@@ -16,9 +16,6 @@
     <img src="https://img.shields.io/badge/📢_Канал_Бункера-BUNKER__KOTA-0088cc?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel"/>
   </a>
   &nbsp;
-  <a href="https://t.me/BUNKER_KOTA">
-  </a>
-  &nbsp;
   <a href="https://finance.ozon.ru/apps/sbp/ozonbankpay/01a1daa7-59df-7009-9fee-796763044ce6" target="_blank">
     <img src="https://img.shields.io/badge/💖_Донат-Озон_Банк_СБП-FF0055?style=for-the-badge&logo=heart&logoColor=white" alt="Донат по СБП"/>
   </a>
