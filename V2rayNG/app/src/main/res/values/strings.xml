@@ -647,7 +647,7 @@
     <string name="bunker_filter_speedtest">Спидтест</string>
     <string name="bunker_filter_update_nodes">Обновить узлы</string>
     <string name="bunker_filter_ui_theme">Тема оформления</string>
-    <string name="bunker_filter_ui_theme_desc">Кибер-фиолетовая, Изумруд, Арктика, Неон</string>
+    <string name="bunker_filter_ui_theme_desc">Black Titan, Изумруд, Арктика, Янтарь, Рубин</string>
     <string name="bunker_filter_sec_services">БЫСТРЫЙ ДОСТУП К СЕРВИСАМ</string>
 
     <!-- Bunker Custom Wallpaper & Themes Dialog -->
