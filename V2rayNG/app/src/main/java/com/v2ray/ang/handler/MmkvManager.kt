@@ -46,10 +46,12 @@ object MmkvManager {
     private const val ID_SUB = "SUB"
     private const val ID_ASSET = "ASSET"
     private const val ID_SETTING = "SETTING"
+    private const val ID_SUBSCRIPTION_SNAPSHOT = "BUNKER_SUBSCRIPTION_SNAPSHOTS"
     private const val KEY_SELECTED_SERVER = "SELECTED_SERVER"
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
+    private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
     private val recoveryHandler = object : MMKVHandler {
@@ -77,6 +79,15 @@ object MmkvManager {
     private val subStorage by lazy { MMKV.mmkvWithID(ID_SUB, MMKV.MULTI_PROCESS_MODE) }
     private val assetStorage by lazy { MMKV.mmkvWithID(ID_ASSET, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
+    private val subscriptionSnapshotStorage by lazy {
+        MMKV.mmkvWithID(ID_SUBSCRIPTION_SNAPSHOT, MMKV.MULTI_PROCESS_MODE)
+    }
+    private val subscriptionSnapshotRepository by lazy {
+        SubscriptionSnapshotRepository(
+            store = MmkvSnapshotBlobStore(subscriptionSnapshotStorage),
+            cipher = SubscriptionSnapshotCipher(AndroidKeystoreSnapshotKeyProvider(subscriptionSnapshotStorage)),
+        )
+    }
 
     private inline fun <T> withProfileIndexLock(block: () -> T): T {
         return synchronized(mainStorage) {
@@ -87,6 +98,220 @@ object MmkvManager {
                 mainStorage.unlock()
             }
         }
+    }
+
+    fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock null
+            }
+            val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
+                ?: return@withProfileIndexLock null
+            SubscriptionSnapshotPreview(
+                createdAtMillis = snapshot.createdAtMillis,
+                profileCount = snapshot.serverGuids.size,
+            )
+        }
+
+    /**
+     * Manually restores the newest verified snapshot. The current state is first saved as
+     * the other slot so the user can reverse the operation by invoking restore again.
+     */
+    fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+
+            val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
+            var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            var snapshot = pendingRestore?.let { marker ->
+                val parts = marker.split(':')
+                val generation = parts.getOrNull(1)?.toLongOrNull()
+                if (parts.size == 2 && generation != null) {
+                    subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
+                } else {
+                    null
+                }
+            }
+            if (pendingRestore != null && snapshot == null) {
+                // The pinned generation may have expired or become unreadable. Release the stale
+                // pin and offer the newest remaining verified snapshot instead of bricking restore.
+                Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
+                mainStorage.remove(restoreMarkerKey)
+                pendingRestore = null
+            }
+            if (snapshot == null) {
+                snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
+                    ?: return@withProfileIndexLock false
+                val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
+                    ?: return@withProfileIndexLock false
+                val marker = "$latestSlot:${snapshot.generation}"
+                requireStorageWrite(
+                    mainStorage.encode(restoreMarkerKey, marker),
+                    "Failed to persist snapshot restore marker",
+                )
+            }
+            if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
+
+            val indexKey = serverListKey(normalizedId)
+            val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            )
+            // A damaged current index must not make the last-good snapshot unusable.
+            // If it cannot be decoded, restore the verified snapshot but leave unknown payloads
+            // untouched because their ownership cannot be established safely.
+            val currentServers = decodedCurrentServers.orEmpty()
+            if (decodedCurrentServers == null) {
+                Log.w(TAG, "Current subscription index is unreadable; restoring snapshot without pruning unknown payloads")
+            }
+
+            // Save the current state only on the first attempt. The persisted marker pins
+            // the original target generation so a retry after a crash cannot toggle to this
+            // intermediate state or overwrite the last-good source snapshot.
+            if (pendingRestore == null && currentServers.isNotEmpty() &&
+                !saveSubscriptionSnapshot(normalizedId, currentServers)
+            ) {
+                Log.w(TAG, "Current state could not be secured before snapshot restore; proceeding with the verified snapshot")
+            }
+
+            val decodedProfiles = linkedMapOf<String, ProfileItem>()
+            for (entry in snapshot.profiles) {
+                val profile = JsonUtil.fromJsonSafe(entry.profileJson, ProfileItem::class.java)
+                    ?: return@withProfileIndexLock false
+                if (profile.subscriptionId.isNotBlank() && profile.subscriptionId != normalizedId) {
+                    Log.w(TAG, "Snapshot restore rejected a profile assigned to another subscription")
+                    return@withProfileIndexLock false
+                }
+                decodedProfiles[entry.guid] = profile
+            }
+            if (decodedProfiles.keys.toList() != snapshot.serverGuids) return@withProfileIndexLock false
+
+            // Write all payloads before publishing the restored index.
+            for (entry in snapshot.profiles) {
+                requireStorageWrite(
+                    profileFullStorage.encode(entry.guid, entry.profileJson),
+                    "Failed to restore profile payload",
+                )
+                if (entry.rawConfig == null) {
+                    serverRawStorage.remove(entry.guid)
+                } else {
+                    requireStorageWrite(
+                        serverRawStorage.encode(entry.guid, entry.rawConfig),
+                        "Failed to restore raw profile payload",
+                    )
+                }
+                if (entry.affiliationJson == null) {
+                    serverAffStorage.remove(entry.guid)
+                } else {
+                    requireStorageWrite(
+                        serverAffStorage.encode(entry.guid, entry.affiliationJson),
+                        "Failed to restore profile affiliation",
+                    )
+                }
+            }
+
+            requireStorageWrite(
+                persistServerList(snapshot.serverGuids, normalizedId),
+                "Failed to publish restored subscription index",
+            )
+
+            val previousSelection = getSelectServer()
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, otherSubscriptionServers)) {
+                if (snapshot.selectedGuid != null) {
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
+                        "Failed to restore selected profile",
+                    )
+                } else {
+                    mainStorage.remove(KEY_SELECTED_SERVER)
+                }
+            }
+
+            val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            // A GUID may also be indexed by another subscription without appearing in a group.
+            // If either ownership source is unreadable, keep all old payloads rather than guessing.
+            val safeGroupReferences = if (
+                otherSubscriptionServers == null || referencedByOtherGroups == null
+            ) {
+                null
+            } else {
+                referencedByOtherGroups
+            }
+            val removablePayloads = ProfileReplacement.findRemovablePayloads(
+                replacedServers = currentServers,
+                replacementServers = snapshot.serverGuids.toSet(),
+                protectedServer = snapshot.selectedGuid,
+                serversReferencedByOtherGroups = safeGroupReferences,
+                protectedServers = otherSubscriptionServers.orEmpty(),
+            )
+            removeProfilePayloads(removablePayloads)
+            mainStorage.remove(restoreMarkerKey)
+            true
+        }
+    }.onFailure { error ->
+        Log.e(TAG, "Failed to restore last-good subscription snapshot", error)
+    }.getOrDefault(false)
+
+    private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        // The default bucket contains manually managed profiles, not a removable subscription.
+        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || serverGuids.isEmpty()) return true
+
+        val snapshotProfiles = serverGuids.map { guid ->
+            val profileJson = profileFullStorage.decodeString(guid) ?: return false
+            if (profileJson.isBlank()) return false
+            val decodedProfile = JsonUtil.fromJsonSafe(profileJson, ProfileItem::class.java) ?: return false
+            if (decodedProfile.subscriptionId.isNotBlank() && decodedProfile.subscriptionId != normalizedId) {
+                Log.w(TAG, "Rejected snapshot because a profile belongs to another subscription")
+                return false
+            }
+            val affiliationJson = serverAffStorage.decodeString(guid)
+            if (affiliationJson != null &&
+                JsonUtil.fromJsonSafe(affiliationJson, ServerAffiliationInfo::class.java) == null
+            ) {
+                return false
+            }
+            SubscriptionSnapshotProfile(
+                guid = guid,
+                profileJson = profileJson,
+                rawConfig = serverRawStorage.decodeString(guid),
+                affiliationJson = affiliationJson,
+            )
+        }
+
+        val snapshot = SubscriptionSnapshot(
+            subscriptionId = normalizedId,
+            createdAtMillis = System.currentTimeMillis(),
+            serverGuids = serverGuids,
+            profiles = snapshotProfiles,
+            selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
+        )
+        val pendingMarker = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
+        val pinnedSlot = pendingMarker?.let { marker ->
+            val parts = marker.split(':')
+            val generation = parts.getOrNull(1)?.toLongOrNull()
+            val slot = parts.firstOrNull()
+            if (parts.size != 2 || generation == null ||
+                slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
+            ) {
+                // Do not overwrite either fallback slot while a malformed recovery marker exists.
+                Log.w(TAG, "Skipping snapshot capture because the pending restore marker is unreadable")
+                return true
+            }
+            if (subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation) == null) {
+                // The pinned source may have expired or become corrupt. Preserve the other slot
+                // for the restore path's explicit fallback instead of overwriting it during refresh.
+                Log.w(TAG, "Skipping snapshot capture because the pinned restore generation is unavailable")
+                return true
+            }
+            slot
+        }
+        return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
 
     private fun removeProfilePayloads(guids: Collection<String>) {
@@ -107,6 +332,47 @@ object MmkvManager {
 
     private fun serverListKey(subscriptionId: String): String {
         return "$KEY_SUB_SERVER_PREFIX${getSubscriptionId(subscriptionId)}"
+    }
+
+    private fun snapshotRestoreMarkerKey(subscriptionId: String): String {
+        return "$KEY_SUBSCRIPTION_RESTORE_PREFIX${getSubscriptionId(subscriptionId)}"
+    }
+
+    /**
+     * Reads profile ownership from every other subscription, including the default/manual bucket.
+     * Null means at least one existing index is unreadable, so selection must be left untouched.
+     */
+    private fun decodeServersInOtherSubscriptions(subscriptionId: String): Set<String>? {
+        val subscriptionIds = if (mainStorage.containsKey(KEY_SUB_IDS)) {
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: return null
+        } else {
+            emptyList()
+        }
+        // Include orphaned SUB_SERVERS_* indexes as well as IDs listed in SUB_IDS.
+        // An orphaned index can still own a shared payload and must prevent its deletion.
+        val allKeys = mainStorage.allKeys() ?: return null
+        val indexedIds = allKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        val otherIds = (subscriptionIds + indexedIds + DEFAULT_SUBSCRIPTION_ID)
+            .toMutableSet()
+        otherIds.remove(getSubscriptionId(subscriptionId))
+
+        val servers = mutableSetOf<String>()
+        for (otherId in otherIds) {
+            val key = serverListKey(otherId)
+            if (!mainStorage.containsKey(key)) continue
+            val decoded = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(key),
+            ) ?: return null
+            servers.addAll(decoded)
+        }
+        return servers
     }
 
     /**
@@ -359,6 +625,14 @@ object MmkvManager {
                     return@withProfileIndexLock false
                 }
             }
+            if (protectSubscriptionShrink && !append && replacedServers.isNotEmpty()) {
+                if (!saveSubscriptionSnapshot(subscriptionId, replacedServers)) {
+                    // The shrink guard remains active even when the optional backup cannot be stored.
+                    // A snapshot size/key/storage issue must not permanently block subscription updates.
+                    Log.w(TAG, "Last-good snapshot was not saved; continuing with subscription shrink protection")
+                }
+            }
+
             val previousSelection = getSelectServer()
             val selectedProfile = if (!append &&
                 previousSelection != null &&
@@ -551,16 +825,77 @@ object MmkvManager {
      *
      * @return The number of server configurations removed.
      */
-    fun removeAllServer(): Int {
-        val count = profileFullStorage.allKeys()?.count() ?: 0
+    fun removeAllServer(): Int = withProfileIndexLock {
+        ProfileReplacement.decodeExistingServerIndex(
+            indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+            rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+        ) ?: throw ProfileStorageException("Cannot clear all servers with an unreadable subscription index")
+        val subscriptions = decodeSubscriptions()
+        // Include orphaned SUB_SERVERS_* indexes too. Otherwise a stale index omitted from
+        // SUB_IDS could continue pointing at payloads after the global payload stores are cleared.
+        val allMainKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot clear all servers because storage keys are unreadable")
+        val indexedSubscriptionIds = allMainKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        // The default bucket stores manually added profiles and is not returned by
+        // decodeSubscriptions(), but its index must be cleared with the other indexes.
+        val subscriptionIds = (
+            subscriptions.map { it.guid } + indexedSubscriptionIds + DEFAULT_SUBSCRIPTION_ID
+        ).distinct()
+
+        // Clear every index first. A failed write must not be followed by deleting payloads
+        // that a still-published index references. If a later index write fails, restore the
+        // indexes already cleared before returning the error.
+        val originalIndexes = subscriptionIds.associateWith { subscriptionId ->
+            val indexKey = serverListKey(subscriptionId)
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            ) ?: throw ProfileStorageException(
+                "Cannot clear all servers because the index for $subscriptionId is unreadable",
+            )
+        }
+        val clearedIndexes = mutableListOf<String>()
+        try {
+            subscriptionIds.forEach { subscriptionId ->
+                requireStorageWrite(
+                    persistServerList(emptyList(), subscriptionId),
+                    "Failed to clear server index for subscription $subscriptionId",
+                )
+                clearedIndexes.add(subscriptionId)
+            }
+        } catch (error: Throwable) {
+            clearedIndexes.asReversed().forEach { subscriptionId ->
+                runCatching {
+                    requireStorageWrite(
+                        persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
+                        "Failed to roll back server index for subscription $subscriptionId",
+                    )
+                }.onFailure {
+                    Log.e(TAG, "Failed to roll back server index for subscription $subscriptionId", it)
+                }
+            }
+            throw error
+        }
+
+        val profileIds = profileFullStorage.allKeys().orEmpty()
+        val count = profileIds.size
+        val selectedServer = getSelectServer()
+        if (selectedServer != null && selectedServer in profileIds) {
+            mainStorage.remove(KEY_SELECTED_SERVER)
+        }
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
-        decodeSubscriptions().forEach { sub ->
-            encodeServerList(mutableListOf(), sub.guid)
+        subscriptionIds.filterNot { it == DEFAULT_SUBSCRIPTION_ID }.forEach { subscriptionId ->
+            runCatching { subscriptionSnapshotRepository.delete(subscriptionId) }
+                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription $subscriptionId", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
         }
-        return count
+        count
     }
 
     /**
@@ -708,13 +1043,74 @@ object MmkvManager {
      * @param subid The subscription ID.
      */
     fun removeSubscription(subid: String) {
-        encodeSettings("user_deleted_sub_$subid", true)
-        subStorage.remove(subid)
-        val subsList = decodeSubsList()
-        subsList.remove(subid)
-        encodeSubsList(subsList)
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subid)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
 
-        removeServerViaSubid(subid)
+            val serverIndexKey = serverListKey(normalizedId)
+            val serverList = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(serverIndexKey),
+                rawJson = mainStorage.decodeString(serverIndexKey),
+            ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable server index")
+            val subsList = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
+            val updatedSubsList = subsList.filterNot { it == normalizedId }
+
+            // Commit indexes before deleting payloads. If either write fails, profile data and
+            // the encrypted snapshot remain available for recovery.
+            requireStorageWrite(
+                persistServerList(emptyList(), normalizedId),
+                "Failed to clear removed subscription server index",
+            )
+            if (!mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(updatedSubsList))) {
+                // Best-effort rollback of the first index write; never delete payloads here.
+                runCatching {
+                    requireStorageWrite(
+                        persistServerList(serverList, normalizedId),
+                        "Failed to restore subscription server index",
+                    )
+                }.onFailure { Log.e(TAG, "Failed to roll back subscription index after removal error", it) }
+                throw ProfileStorageException("Failed to remove subscription index entry")
+            }
+
+            encodeSettings("user_deleted_sub_$normalizedId", true)
+            subStorage.remove(normalizedId)
+            val selectedServer = getSelectServer()
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (selectedServer != null && selectedServer in serverList &&
+                otherSubscriptionServers?.contains(selectedServer) != true
+            ) {
+                // Keep selection when another subscription may still own this profile, or
+                // when ownership cannot be established because an index is unreadable.
+                if (otherSubscriptionServers != null) {
+                    mainStorage.remove(KEY_SELECTED_SERVER)
+                }
+            }
+
+            // Preserve payloads referenced by groups in other subscriptions. If another index is
+            // unreadable, fail closed and leave the payloads orphaned rather than breaking groups.
+            val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            val safeReferences = if (otherSubscriptionServers == null || referencedByOtherGroups == null) {
+                null
+            } else {
+                referencedByOtherGroups
+            }
+            val removablePayloads = ProfileReplacement.findRemovablePayloads(
+                replacedServers = serverList,
+                replacementServers = emptySet(),
+                protectedServer = null,
+                serversReferencedByOtherGroups = safeReferences,
+                protectedServers = otherSubscriptionServers.orEmpty(),
+            )
+            removeProfilePayloads(removablePayloads)
+
+            // Delete the encrypted backup only after the subscription removal has committed.
+            runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
+                .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+        }
     }
 
     /**

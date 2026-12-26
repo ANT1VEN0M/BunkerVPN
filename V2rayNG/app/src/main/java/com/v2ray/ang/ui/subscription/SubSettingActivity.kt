@@ -43,7 +43,6 @@ import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.ui.base.BaseComponentActivity
@@ -66,6 +65,7 @@ private enum class SubscriptionShareAction(@StringRes val labelRes: Int) {
 }
 
 private data class SubscriptionDeleteTarget(val guid: String, val name: String)
+private data class SnapshotRestoreTarget(val guid: String, val name: String, val createdAtMillis: Long, val profileCount: Int)
 
 class SubSettingActivity : BaseComponentActivity() {
     private val viewModel: SubscriptionsViewModel by viewModels()
@@ -87,6 +87,7 @@ class SubSettingActivity : BaseComponentActivity() {
                 startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
             },
             onRemoveSub = { subId -> removeSub(subId) },
+            onRestoreSnapshot = viewModel::restoreLastGoodSnapshot,
             onShareQRCode = viewModel::shareQRCode,
             onShareClipboard = { url ->
                 Utils.setClipboard(this, url)
@@ -114,13 +115,16 @@ fun SubSettingScreen(
     onSubUpdate: () -> Unit,
     onEditSub: (String) -> Unit,
     onRemoveSub: (String) -> Unit,
+    onRestoreSnapshot: (String) -> Unit,
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
     val context = LocalContext.current
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
+    val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
+    var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -212,6 +216,21 @@ fun SubSettingScreen(
                                             )
                                         }
                                     }
+                                    snapshotPreviews[subCache.guid]?.let { preview ->
+                                        IconButton(onClick = {
+                                            restoreTarget = SnapshotRestoreTarget(
+                                                guid = subCache.guid,
+                                                name = subCache.subscription.remarks,
+                                                createdAtMillis = preview.createdAtMillis,
+                                                profileCount = preview.profileCount,
+                                            )
+                                        }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_restore_24dp),
+                                                contentDescription = stringResource(R.string.acc_restore_subscription_snapshot)
+                                            )
+                                        }
+                                    }
                                     IconButton(onClick = { onEditSub(subCache.guid) }) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_edit_24dp),
@@ -284,6 +303,42 @@ fun SubSettingScreen(
                 onRemoveSub(target.guid)
             },
             onDismiss = { removeTarget = null }
+        )
+    }
+
+    restoreTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { restoreTarget = null },
+            title = { Text(stringResource(R.string.title_last_good_snapshot)) },
+            text = {
+                Column {
+                    Text(target.name)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        stringResource(
+                            R.string.summary_last_good_snapshot,
+                            Utils.formatTimestamp(target.createdAtMillis),
+                            target.profileCount,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(stringResource(R.string.confirm_restore_subscription_snapshot))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreTarget = null
+                    onRestoreSnapshot(target.guid)
+                }) {
+                    Text(stringResource(R.string.action_restore_snapshot))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 

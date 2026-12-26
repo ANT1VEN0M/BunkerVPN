@@ -77,11 +77,13 @@ internal object ProfileReplacement {
         replacementServers: Set<String>,
         protectedServer: String?,
         serversReferencedByOtherGroups: Set<String>?,
+        protectedServers: Set<String> = emptySet(),
     ): Set<String> {
         if (serversReferencedByOtherGroups == null) return emptySet()
 
         return replacedServers.filterTo(linkedSetOf()) { guid ->
             guid != protectedServer &&
+                    guid !in protectedServers &&
                     guid !in replacementServers &&
                     guid !in serversReferencedByOtherGroups
         }
@@ -107,6 +109,21 @@ internal object ProfileReplacement {
                     profile.configType.isGroupType() &&
                     (profile.configType to profile.remarks) !in importedGroups
         }.keys.toList()
+    }
+
+    /**
+     * A snapshot may change the selected server only when the current selection is absent
+     * or belongs to the subscription being restored. A selection from another subscription
+     * must remain untouched.
+     */
+    fun shouldApplySnapshotSelection(
+        currentSelection: String?,
+        serversInOtherSubscriptions: Set<String>?,
+    ): Boolean {
+        if (currentSelection == null) return true
+        // Unknown indexes mean ownership cannot be established safely; leave selection alone.
+        if (serversInOtherSubscriptions == null) return false
+        return currentSelection !in serversInOtherSubscriptions
     }
 
     /**

@@ -26,6 +26,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class LastGoodSnapshotInfo(
+    val createdAtMillis: Long,
+    val profileCount: Int,
+)
+
 class SubscriptionsViewModel(application: Application) : BaseViewModel(application) {
     private var qrCodeJob: Job? = null
     private val _qrCode = MutableStateFlow<Bitmap?>(null)
@@ -35,6 +40,9 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     private val _subsFlow = MutableStateFlow(subscriptions.toList())
     val subsFlow: StateFlow<List<SubscriptionCache>> = _subsFlow.asStateFlow()
+    private val _lastGoodSnapshots = MutableStateFlow<Map<String, LastGoodSnapshotInfo>>(emptyMap())
+    val lastGoodSnapshots: StateFlow<Map<String, LastGoodSnapshotInfo>> = _lastGoodSnapshots.asStateFlow()
+    private var snapshotPreviewJob: Job? = null
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
 
@@ -42,16 +50,53 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         subscriptions.clear()
         subscriptions.addAll(MmkvManager.decodeSubscriptions())
         _subsFlow.value = subscriptions.toList()
+        refreshLastGoodSnapshots()
+    }
+
+    private fun refreshLastGoodSnapshots() {
+        snapshotPreviewJob?.cancel()
+        val subscriptionIds = subscriptions.map { it.guid }
+        snapshotPreviewJob = viewModelScope.launch(Dispatchers.IO) {
+            val previews = buildMap {
+                subscriptionIds.forEach { id ->
+                    MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
+                        put(id, LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount))
+                    }
+                }
+            }
+            _lastGoodSnapshots.value = previews
+        }
+    }
+
+    fun restoreLastGoodSnapshot(subscriptionId: String) {
+        launchLoading {
+            val restored = withContext(Dispatchers.IO) {
+                MmkvManager.restoreLastGoodSnapshot(subscriptionId)
+            }
+            if (restored) {
+                SettingsChangeManager.makeSetupGroupTab()
+                toastSuccess(R.string.toast_snapshot_restored)
+                reload()
+            } else {
+                toastError(R.string.toast_snapshot_restore_failed)
+            }
+        }
     }
 
     fun remove(subId: String): Boolean {
-        val changed = subscriptions.removeAll { it.guid == subId }
-        if (changed) {
+        if (subscriptions.none { it.guid == subId }) return false
+        return try {
             SettingsManager.removeSubscriptionWithDefault(subId)
+            subscriptions.removeAll { it.guid == subId }
+            _lastGoodSnapshots.value = _lastGoodSnapshots.value - subId
             SettingsChangeManager.makeSetupGroupTab()
+            _subsFlow.value = subscriptions.toList()
+            true
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to remove subscription $subId", error)
+            toastError(R.string.toast_failure)
+            false
         }
-        _subsFlow.value = subscriptions.toList()
-        return changed
     }
 
     fun update(subId: String, item: SubscriptionItem) {

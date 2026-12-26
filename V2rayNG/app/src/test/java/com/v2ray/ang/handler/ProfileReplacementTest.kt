@@ -103,6 +103,50 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `snapshot restore does not override a selection from another subscription`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "server-from-other-subscription",
+                serversInOtherSubscriptions = setOf("server-from-other-subscription"),
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore may replace a selection belonging to the restored subscription`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "old-server",
+                serversInOtherSubscriptions = emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore leaves selection unchanged when other subscription ownership is unknown`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "possibly-foreign-server",
+                serversInOtherSubscriptions = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore may restore selection when none is currently selected`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = null,
+                serversInOtherSubscriptions = emptySet(),
+            ),
+        )
+    }
+
+    @Test
     fun `removes only unreferenced superseded payloads`() {
         val result = ProfileReplacement.findRemovablePayloads(
             replacedServers = listOf("orphan", "selected", "replacement", "cross-group"),
@@ -112,6 +156,19 @@ class ProfileReplacementTest {
         )
 
         assertEquals(setOf("orphan"), result)
+    }
+
+    @Test
+    fun `keeps payloads shared by another subscription`() {
+        val result = ProfileReplacement.findRemovablePayloads(
+            replacedServers = listOf("shared", "private"),
+            replacementServers = emptySet(),
+            protectedServer = null,
+            serversReferencedByOtherGroups = emptySet(),
+            protectedServers = setOf("shared"),
+        )
+
+        assertEquals(setOf("private"), result)
     }
 
     @Test

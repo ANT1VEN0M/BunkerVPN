@@ -738,4 +738,12 @@
     <string name="tile_subtitle_disconnecting">Disconnecting</string>
     <string name="tile_subtitle_connected">Connected</string>
     <string name="tile_subtitle_off">Off</string>
+
+    <string name="title_last_good_snapshot">Last good backup</string>
+    <string name="summary_last_good_snapshot">Saved %1$s · %2$d profiles</string>
+    <string name="confirm_restore_subscription_snapshot">Restore this saved server list? Your current list will be kept as the previous backup.</string>
+    <string name="action_restore_snapshot">Restore backup</string>
+    <string name="acc_restore_subscription_snapshot">Restore last good subscription backup</string>
+    <string name="toast_snapshot_restored">Subscription backup restored</string>
+    <string name="toast_snapshot_restore_failed">Could not restore the subscription backup</string>
 </resources>

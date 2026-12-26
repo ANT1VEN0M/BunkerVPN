@@ -271,10 +271,11 @@ object SettingsManager {
      * it creates a new default subscription to ensure that ungroup
      **/
     fun removeSubscriptionWithDefault(subid: String) {
+        // Do not mark the subscription deleted or cancel its updater until the storage
+        // transaction succeeds. A damaged index must leave the subscription recoverable.
+        MmkvManager.removeSubscription(subid)
         MmkvManager.encodeSettings("user_deleted_sub_$subid", true)
         SubscriptionUpdater.cancelOne(subId = subid)
-        // Remove the subscription
-        removeSubscription(subid)
 
         // After removal, check if there are any subscriptions left. If not, create a default subscription.
         val subsList2 = decodeSubsList()
