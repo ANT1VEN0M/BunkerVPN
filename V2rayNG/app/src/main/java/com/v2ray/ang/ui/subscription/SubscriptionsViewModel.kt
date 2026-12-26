@@ -74,6 +74,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 MmkvManager.restoreLastGoodSnapshot(subscriptionId)
             }
             if (restored) {
+                SettingsChangeManager.makeSetupGroupTab()
                 toastSuccess(R.string.toast_snapshot_restored)
                 reload()
             } else {
