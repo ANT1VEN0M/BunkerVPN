@@ -51,3 +51,19 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 
 
 - Snapshot restore explicitly continues to reject the default/manual profile bucket, even when a default subscription metadata record exists.
+
+
+## PR #41 independent audit follow-up
+
+The dependent follow-up branch `fix/pr41-audit-followup` adds:
+
+- Best-effort handling for Hysteria2, proxy-chain, and legacy server-index migrations so
+  orphaned subscription references cannot crash startup processes.
+- Error handling and group refresh when server-order persistence fails.
+- Visible handling of stale subscription edits and rollback of in-memory subscription order
+  when persistence fails.
+- Cancellation of periodic work when a subscription no longer exists.
+
+Native MMKV multi-process/crash integration coverage and the remaining low-priority
+snapshot orphan-artifact cleanup observations are still open; these changes do not claim
+to prove those behaviors.
