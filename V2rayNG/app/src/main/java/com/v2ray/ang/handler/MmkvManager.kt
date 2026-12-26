@@ -976,8 +976,15 @@ object MmkvManager {
             encodeSettings("user_deleted_sub_$normalizedId", true)
             subStorage.remove(normalizedId)
             val selectedServer = getSelectServer()
-            if (selectedServer != null && selectedServer in serverList) {
-                mainStorage.remove(KEY_SELECTED_SERVER)
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (selectedServer != null && selectedServer in serverList &&
+                otherSubscriptionServers?.contains(selectedServer) != true
+            ) {
+                // Keep selection when another subscription may still own this profile, or
+                // when ownership cannot be established because an index is unreadable.
+                if (otherSubscriptionServers != null) {
+                    mainStorage.remove(KEY_SELECTED_SERVER)
+                }
             }
 
             // Preserve payloads referenced by groups in other subscriptions. If another index is
