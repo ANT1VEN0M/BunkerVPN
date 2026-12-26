@@ -73,3 +73,19 @@ Native MMKV multi-process/crash integration coverage remains open; these changes
 claim to prove those behaviors. Legacy cleanup now also detects encrypted snapshot blobs
 for known legacy subscription IDs, including unreadable blobs, so they can be included in
 the guarded cleanup path.
+
+
+## PR #42 follow-up hardening (separate branch)
+
+Branch: `fix/pr42-audit-hardening`, based on PR #42 head
+`aafb3b9c907918296a2222d8c6959f002e8a99aa`.
+
+- Snapshot restore validates every profile before changing snapshot slots, persists the target slot/generation marker first, then captures the current state into the other slot. A separate backup-ready marker makes interrupted capture retryable; cleanup removes readiness before releasing the target pin.
+- Legacy server-index migration now uses a per-subscription completion marker under the same MMKV profile-index lock as index publication. Existing non-empty indexes are never overwritten by stale legacy data. The legacy source is removed only after all known entries are handled and the global migration flag is persisted.
+- Startup initialization isolates each step with logging so a storage write exception does not escape `Application.onCreate`; failed steps can retry on later initialization.
+- Subscription save UI catches storage exceptions. A newly-created subscription record is rolled back if publishing its ID into `SUB_IDS` fails.
+- WorkManager scheduling rechecks subscription existence after enqueue and cancels work published during a concurrent deletion.
+- Post-backup-restore initialization runs on IO rather than the UI thread.
+- `removeAllServer` clears the dedicated snapshot store wholesale and removes stale restore markers and empty server-index keys, including orphaned snapshot IDs.
+
+Still outstanding: instrumentation tests with real MMKV multi-process access, Keystore concurrency, and process termination at each restore/migration commit boundary. CI build success does not replace these tests.
