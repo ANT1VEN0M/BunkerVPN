@@ -233,11 +233,21 @@ object MmkvManager {
             }
 
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            // A GUID may also be indexed by another subscription without appearing in a group.
+            // If either ownership source is unreadable, keep all old payloads rather than guessing.
+            val safeGroupReferences = if (
+                otherSubscriptionServers == null || referencedByOtherGroups == null
+            ) {
+                null
+            } else {
+                referencedByOtherGroups
+            }
             val removablePayloads = ProfileReplacement.findRemovablePayloads(
                 replacedServers = currentServers,
                 replacementServers = snapshot.serverGuids.toSet(),
                 protectedServer = snapshot.selectedGuid,
-                serversReferencedByOtherGroups = referencedByOtherGroups,
+                serversReferencedByOtherGroups = safeGroupReferences,
+                protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
             mainStorage.remove(restoreMarkerKey)
