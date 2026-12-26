@@ -159,6 +159,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `keeps payloads shared by another subscription`() {
+        val result = ProfileReplacement.findRemovablePayloads(
+            replacedServers = listOf("shared", "private"),
+            replacementServers = emptySet(),
+            protectedServer = null,
+            serversReferencedByOtherGroups = emptySet(),
+            protectedServers = setOf("shared"),
+        )
+
+        assertEquals(setOf("private"), result)
+    }
+
+    @Test
     fun `keeps all payloads when another group index is unreadable`() {
         val result = ProfileReplacement.findRemovablePayloads(
             replacedServers = listOf("candidate"),
