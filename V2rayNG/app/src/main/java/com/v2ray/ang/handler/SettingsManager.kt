@@ -600,7 +600,7 @@ object SettingsManager {
                 }
         }
 
-        if (!writeFailed && MmkvManager.encodeSettings(migrationKey, true)) MmkvManager.clearLegacyServerList()
+        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
     }
 
     private fun migrateProxyChainProfileList() {
@@ -704,9 +704,10 @@ object SettingsManager {
         MmkvManager.decodeSubscriptions().forEach { cache ->
             val normalized = cache.subscription.url?.trim()?.trimEnd('/')
             if (normalized == legacyUrl.trim().trimEnd('/')) {
-                MmkvManager.updateSubscriptionIfPresent(cache.guid) { subscription ->
+                val updated = MmkvManager.updateSubscriptionIfPresent(cache.guid) { subscription ->
                     subscription.url = newUrl
                 }
+                if (!updated) throw IllegalStateException("Could not migrate subscription URL for ${cache.guid}")
             }
         }
         if (!MmkvManager.encodeSettings(migrationKey, true)) {
