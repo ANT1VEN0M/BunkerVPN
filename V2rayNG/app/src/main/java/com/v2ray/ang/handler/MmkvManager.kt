@@ -324,9 +324,13 @@ object MmkvManager {
                 decodeServerList(subscriptionId).toList()
             }
             if (protectSubscriptionShrink && !append) {
-                val oldCount = replacedServers.count { guid ->
-                    decodeServerConfig(guid)?.configType?.isGroupType() == false
+                val oldProfiles = replacedServers.map(::decodeServerConfig)
+                // An unreadable baseline makes the shrink ratio unknowable; do not overwrite it remotely.
+                if (oldProfiles.any { it == null }) {
+                    Log.w(TAG, "Rejected subscription replacement because an existing profile is unreadable")
+                    return@withProfileIndexLock false
                 }
+                val oldCount = oldProfiles.count { it?.configType?.isGroupType() == false }
                 val newServerProfiles = profiles.values.filterNot { it.configType.isGroupType() }
                 val newCount = newServerProfiles.size
                 // A successfully parsed single CUSTOM payload is a complete config, not a truncated node feed.
