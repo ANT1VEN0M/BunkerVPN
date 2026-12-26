@@ -110,3 +110,6 @@ Still outstanding: instrumentation tests with real MMKV multi-process access, Ke
 - Added strict migration-only index enumeration under the shared lock. Corrupt `SUB_IDS`, unreadable `SUB_SERVERS_*`, or unavailable key enumeration now keeps Hysteria2/proxy-chain migration pending instead of silently marking it complete.
 - Subscription creation validates an existing `SUB_IDS` before publishing. If the key is absent, it seeds the new index from all existing subscription records and writes it even when the new ID is already in that seed list.
 - If first-time subscription storage or index publication fails, the newly created record is rolled back; existing records are not removed.
+
+
+- Interrupted restore markers are no longer discarded when their exact slot/generation is missing or corrupt. Snapshot capture now fails closed and preserves the marker; a remote subscription replacement is also rejected while recovery is unresolved and the replacement's snapshot cannot be secured. This prevents a refresh from silently overwriting a partially restored state or converting the reverse snapshot into an apparent Last-Good target.
