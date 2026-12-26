@@ -6,6 +6,23 @@ import com.v2ray.ang.extension.isGroupType
 internal object ProfileReplacement {
 
     /**
+     * Reads an existing subscription index without treating a corrupt index as an empty list.
+     * A missing key is a new subscription; a present but unreadable key must fail closed.
+     */
+    fun decodeExistingServerIndex(indexExists: Boolean, rawJson: String?): List<String>? {
+        if (!indexExists) return emptyList()
+        if (rawJson.isNullOrBlank()) return null
+
+        val decoded = runCatching {
+            com.google.gson.Gson().fromJson(rawJson, Array<String>::class.java)?.toList()
+        }.getOrNull() ?: return null
+
+        if (decoded.any { it.isNullOrBlank() }) return null
+        if (decoded.distinct().size != decoded.size) return null
+        return decoded
+    }
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */
