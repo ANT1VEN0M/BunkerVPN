@@ -343,6 +343,14 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `legacy migration publishes only to a known empty index`() {
+        assertEquals(true, ProfileReplacement.shouldPublishLegacyServerIndex(emptyList(), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(listOf("user-edited"), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(emptyList(), true))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(null, false))
+    }
+
+    @Test
     fun `treats a missing server index as a new subscription`() {
         assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
     }
