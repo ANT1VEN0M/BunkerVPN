@@ -31,3 +31,12 @@ The following high-risk areas remain explicitly open until dedicated tests/revie
 - Integration coverage for restore, subscription removal, and global clear.
 
 This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
+
+
+## Background refresh vs subscription deletion
+
+- Background metadata writes use `updateSubscriptionIfPresent` under the profile-index lock. They update an existing record only and never republish a removed ID into `SUB_IDS`.
+- Remote profile replacement checks that its subscription record still exists while holding the same lock before writing payloads or publishing the new profile index.
+- Single-profile and server-index writes reject non-default subscription IDs whose subscription record has already been removed. This prevents a delayed auto-policy-group update from recreating a deleted subscription's profile index.
+- The periodic updater does not reschedule a task after its subscription record disappears.
+- Remaining validation: exercise deletion racing with a real multi-process worker and verify the native MMKV test environment separately; the existing `SubscriptionIndexTest` currently fails with `UnsatisfiedLinkError` in the CI JVM and is unchanged from `main`.
