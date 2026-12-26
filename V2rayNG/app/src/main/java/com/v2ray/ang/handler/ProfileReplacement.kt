@@ -110,6 +110,18 @@ internal object ProfileReplacement {
     }
 
     /**
+     * A snapshot may change the selected server only when the current selection is absent
+     * or belongs to the subscription being restored. A selection from another subscription
+     * must remain untouched.
+     */
+    fun shouldApplySnapshotSelection(
+        currentSelection: String?,
+        currentSubscriptionServers: Collection<String>,
+    ): Boolean {
+        return currentSelection == null || currentSelection in currentSubscriptionServers
+    }
+
+    /**
      * Rejects unusually small subscription replacements before any profile is written.
      *
      * Small subscriptions are left alone to avoid blocking legitimate one-to-few-node feeds.
