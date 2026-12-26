@@ -1310,7 +1310,16 @@ object MmkvManager {
                 subStorage.encode(key, JsonUtil.toJson(subItem)),
                 "Failed to save subscription record",
             )
-            val subsList = decodeSubsList()
+            val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
+            val subsList = if (indexExists) {
+                ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = true,
+                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                ) ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+            } else {
+                subStorage.allKeys()?.toMutableList()
+                    ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
+            }
             if (!subsList.contains(key)) {
                 subsList.add(key)
                 val published = mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
