@@ -51,6 +51,7 @@ object MmkvManager {
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
+    private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
     private val recoveryHandler = object : MMKVHandler {
@@ -124,8 +125,25 @@ object MmkvManager {
                 return@withProfileIndexLock false
             }
 
-            val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
-                ?: return@withProfileIndexLock false
+            val restoreMarkerKey = "$KEY_SUBSCRIPTION_RESTORE_PREFIX$normalizedId"
+            val pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            val snapshot = if (pendingRestore != null) {
+                val parts = pendingRestore.split(':')
+                if (parts.size != 2) return@withProfileIndexLock false
+                val generation = parts[1].toLongOrNull() ?: return@withProfileIndexLock false
+                subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
+            } else {
+                val latest = subscriptionSnapshotRepository.loadLatest(normalizedId)
+                    ?: return@withProfileIndexLock false
+                val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
+                    ?: return@withProfileIndexLock false
+                val marker = "$latestSlot:${latest.generation}"
+                requireStorageWrite(
+                    mainStorage.encode(restoreMarkerKey, marker),
+                    "Failed to persist snapshot restore marker",
+                )
+                latest
+            } ?: return@withProfileIndexLock false
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
             val indexKey = serverListKey(normalizedId)
@@ -141,9 +159,12 @@ object MmkvManager {
                 Log.w(TAG, "Current subscription index is unreadable; restoring snapshot without pruning unknown payloads")
             }
 
-            // Preserve a readable current state when possible. A failed best-effort capture
-            // must not prevent the user from restoring the already verified last-good snapshot.
-            if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
+            // Save the current state only on the first attempt. The persisted marker pins
+            // the original target generation so a retry after a crash cannot toggle to this
+            // intermediate state or overwrite the last-good source snapshot.
+            if (pendingRestore == null && currentServers.isNotEmpty() &&
+                !saveSubscriptionSnapshot(normalizedId, currentServers)
+            ) {
                 Log.w(TAG, "Current state could not be secured before snapshot restore; proceeding with the verified snapshot")
             }
 
@@ -208,6 +229,7 @@ object MmkvManager {
                 serversReferencedByOtherGroups = referencedByOtherGroups,
             )
             removeProfilePayloads(removablePayloads)
+            mainStorage.remove(restoreMarkerKey)
             true
         }
     }.onFailure { error ->
