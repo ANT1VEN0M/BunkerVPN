@@ -84,9 +84,10 @@ object SubscriptionUpdater {
      * This is used to reset the periodic timer and prevent rapid rescheduling loops.
      */
     fun updateLastUpdatedAndReschedule(context: Context = AngApplication.application, subId: String) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
-        subItem.lastUpdated = System.currentTimeMillis()
-        MmkvManager.encodeSubscription(subId, subItem)
+        val updated = MmkvManager.updateSubscriptionIfPresent(subId) { subItem ->
+            subItem.lastUpdated = System.currentTimeMillis()
+        }
+        if (!updated) return
         syncOne(context, subId)
     }
 
