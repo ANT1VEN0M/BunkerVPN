@@ -5,7 +5,7 @@ on:
     inputs:
       release_tag:
         description: 'Release Tag (must match app versionName, e.g. v1.4.17)'
-        required: false
+        required: true
         type: string
   push:
     branches:
@@ -99,8 +99,8 @@ jobs:
         mkdir -p V2rayNG/app/libs
         if [ ! -f "V2rayNG/app/libs/libv2ray.aar" ]; then
           curl -fsSL --retry 3 -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar
-          echo "cdfef146218233a31a8b52c8b1016557730d3b63fc121d4c84cacea50e669155  V2rayNG/app/libs/libv2ray.aar" | sha256sum -c -
         fi
+        echo "cdfef146218233a31a8b52c8b1016557730d3b63fc121d4c84cacea50e669155  V2rayNG/app/libs/libv2ray.aar" | sha256sum -c -
 
     - name: Restore private release signing key
       env:
