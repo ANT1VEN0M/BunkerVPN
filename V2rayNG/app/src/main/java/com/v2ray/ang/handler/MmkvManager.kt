@@ -781,13 +781,33 @@ object MmkvManager {
     fun removeAllServer(): Int = withProfileIndexLock {
         val subscriptions = decodeSubscriptions()
 
-        // Clear every subscription index first. A failed index write must not be followed by
-        // deleting the profile payloads that the still-published index references.
-        subscriptions.forEach { subscription ->
-            requireStorageWrite(
-                persistServerList(emptyList(), subscription.guid),
-                "Failed to clear server index for subscription ${subscription.guid}",
-            )
+        // Clear every subscription index first. A failed write must not be followed by
+        // deleting payloads that a still-published index references. If a later index write
+        // fails, restore the indexes already cleared before returning the error.
+        val originalIndexes = subscriptions.associate { subscription ->
+            subscription.guid to decodeServerList(subscription.guid)
+        }
+        val clearedIndexes = mutableListOf<String>()
+        try {
+            subscriptions.forEach { subscription ->
+                requireStorageWrite(
+                    persistServerList(emptyList(), subscription.guid),
+                    "Failed to clear server index for subscription ${subscription.guid}",
+                )
+                clearedIndexes.add(subscription.guid)
+            }
+        } catch (error: Throwable) {
+            clearedIndexes.asReversed().forEach { subscriptionId ->
+                runCatching {
+                    requireStorageWrite(
+                        persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
+                        "Failed to roll back server index for subscription $subscriptionId",
+                    )
+                }.onFailure {
+                    Log.e(TAG, "Failed to roll back server index for subscription $subscriptionId", it)
+                }
+            }
+            throw error
         }
 
         val count = profileFullStorage.allKeys()?.count() ?: 0
