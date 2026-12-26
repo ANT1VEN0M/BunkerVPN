@@ -1322,8 +1322,8 @@ object MmkvManager {
                     subStorage.allKeys()?.toMutableList()
                         ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
                 }
-                if (!subsList.contains(key)) {
-                    subsList.add(key)
+                if (!indexExists || !subsList.contains(key)) {
+                    if (!subsList.contains(key)) subsList.add(key)
                     requireStorageWrite(
                         mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
                         "Failed to publish subscription index",
