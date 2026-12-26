@@ -23,6 +23,15 @@ internal object ProfileReplacement {
     }
 
     /**
+     * Legacy migration may publish only when the index is known to be empty and no per-sub
+     * completion marker exists. A non-empty or unreadable index is never overwritten.
+     */
+    fun shouldPublishLegacyServerIndex(
+        existingIndex: List<String>?,
+        migrationCompleted: Boolean,
+    ): Boolean = !migrationCompleted && existingIndex != null && existingIndex.isEmpty()
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */
