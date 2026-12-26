@@ -163,7 +163,7 @@
 * 👉 **[Репозиторий Bunker-Url-Test](https://github.com/ANT1VEN0M/Bunker-Url-Test)**
 * 📐 **Edge-to-Edge UI:** нативная обработка WindowInsets под статус-бар и вырезы экрана.
 * ⚡ **Параллельная асинхронная проверка coroutines:** мгновенный опрос встроенных сервисов (Google, Telegram, Instagram, YouTube, Cloudflare, Gstatic, Firefox) за 1–2 секунды без зависаний.
-* 🔐 **Постоянный релизный ключ:** универсальный APK с подписью V1+V2 (до 2054 года) для бесшовных обновлений поверх любых версий.
+* 🔐 **Подпись APK:** v1.1.11 использует новый постоянный ключ подписи V1+V2. При переходе с предыдущей версии Bunker URL Test потребуется однократная переустановка; дальнейшие обновления с тем же ключом устанавливаются поверх.
 * 📥 **Скачать APK (v1.1.11):** [Bunker-Url-Test-v1.1.11-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.11/Bunker-Url-Test-v1.1.11-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.11)
 
 ---
