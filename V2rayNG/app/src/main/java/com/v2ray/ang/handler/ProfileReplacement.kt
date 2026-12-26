@@ -43,6 +43,13 @@ internal object ProfileReplacement {
     ): Boolean = hasPendingRestoreMarker && !pinnedSnapshotAvailable
 
     /**
+     * A failed optional snapshot must block replacement when recovery is already pending.
+     * Without a pending restore marker, snapshot storage failure remains non-fatal.
+     */
+    fun shouldAbortReplacementAfterSnapshotFailure(hasPendingRestoreMarker: Boolean): Boolean =
+        hasPendingRestoreMarker
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */
