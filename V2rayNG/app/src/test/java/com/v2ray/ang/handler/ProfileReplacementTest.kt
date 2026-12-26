@@ -215,6 +215,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `rejects replacement when an existing profile cannot be decoded`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 0,
+                newCount = 20,
+                protectSubscriptionShrink = true,
+                hasUnreadableOldProfiles = true,
+            ),
+        )
+    }
+
+    @Test
     fun `allows a successfully parsed single custom config to replace a large feed`() {
         assertEquals(
             false,
