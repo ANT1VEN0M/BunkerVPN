@@ -9,7 +9,10 @@ import com.v2ray.ang.util.JsonUtil
 internal object SubscriptionIndexCodec {
     fun decode(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
-        return JsonUtil.fromJsonSafe(raw, Array<String>::class.java)?.distinct() ?: emptyList()
+        return runCatching { JsonUtil.fromJson(raw, Array<String>::class.java) }
+            .getOrNull()
+            ?.distinct()
+            ?: emptyList()
     }
 
     fun filterExisting(ids: List<String>, existingIds: Set<String>): List<String> =
