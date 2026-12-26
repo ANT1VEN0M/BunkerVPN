@@ -105,3 +105,8 @@ Still outstanding: instrumentation tests with real MMKV multi-process access, Ke
 - Subscription deletion keeps the empty index key until cross-subscription group references have been inspected, then removes it; this avoids turning cleanup into an unconditional fail-closed orphan leak.
 - Creating the first subscription initializes `SUB_IDS` from existing subscription records when the index key is absent. Corrupt existing `SUB_IDS` fails closed, and newly-created records are rolled back if index publication fails.
 - Profile migration now includes orphaned indexes and directly migrates orphaned profile payloads under the shared lock. Missing legacy payloads are skipped; present-but-unreadable payloads keep migration pending.
+
+
+- Added strict migration-only index enumeration under the shared lock. Corrupt `SUB_IDS`, unreadable `SUB_SERVERS_*`, or unavailable key enumeration now keeps Hysteria2/proxy-chain migration pending instead of silently marking it complete.
+- Subscription creation validates an existing `SUB_IDS` before publishing. If the key is absent, it seeds the new index from all existing subscription records and writes it even when the new ID is already in that seed list.
+- If first-time subscription storage or index publication fails, the newly created record is rolled back; existing records are not removed.
