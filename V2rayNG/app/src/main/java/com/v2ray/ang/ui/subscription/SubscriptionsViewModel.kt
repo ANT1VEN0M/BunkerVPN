@@ -93,7 +93,10 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             _subsFlow.value = subscriptions.toList()
             true
         } catch (error: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to remove subscription $subId", error)
+            LogUtil.e(AppConfig.TAG, "Subscription removal may have committed before a follow-up step failed: $subId", error)
+            // Reload even on failure: deletion can commit before updater cancellation or
+            // default-subscription repair fails, and the in-memory list must not lie.
+            reload()
             toastError(R.string.toast_failure)
             false
         }
