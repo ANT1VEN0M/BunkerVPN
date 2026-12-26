@@ -178,7 +178,7 @@ object InAppUpdateInstaller {
 
         for (candidateUrl in urlsToTry) {
             if (!isActive) break
-            LogUtil.i(AppConfig.TAG, "InAppUpdateInstaller: Attempting download via: $candidateUrl")
+            LogUtil.i(AppConfig.TAG, "InAppUpdateInstaller: Attempting download via: ${LogUtil.redactUrl(candidateUrl)}")
             val downloaded = tryDownloadCandidate(candidateUrl, targetFile, onProgress)
             if (downloaded) {
                 return@withContext targetFile
@@ -202,13 +202,13 @@ object InAppUpdateInstaller {
 
             val response = httpClient.newCall(request).execute()
             if (!response.isSuccessful) {
-                LogUtil.e(AppConfig.TAG, "Download attempt failed: HTTP ${response.code} from $url")
+                LogUtil.e(AppConfig.TAG, "Download attempt failed: HTTP ${response.code} from ${LogUtil.redactUrl(url)}")
                 return@withContext false
             }
 
             val contentType = response.header("Content-Type")
             if (contentType != null && (contentType.contains("text/html") || contentType.contains("application/json"))) {
-                LogUtil.e(AppConfig.TAG, "Download URL returned non-APK content-type: $contentType ($url)")
+                LogUtil.e(AppConfig.TAG, "Download URL returned non-APK content-type: $contentType (${LogUtil.redactUrl(url)})")
                 return@withContext false
             }
 
@@ -250,7 +250,7 @@ object InAppUpdateInstaller {
 
             completedCleanly && targetFile.exists() && targetFile.length() > 5 * 1024 * 1024
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Error downloading from $url: ${e.message}")
+            LogUtil.e(AppConfig.TAG, "Error downloading from ${LogUtil.redactUrl(url)}: ${e.message}")
             false
         }
     }

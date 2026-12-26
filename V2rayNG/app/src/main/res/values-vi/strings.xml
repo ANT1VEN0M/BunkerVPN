@@ -420,6 +420,10 @@
 
     <string name="import_subscription_success">Nhập gói đăng ký thành công!</string>
     <string name="import_subscription_failure">Nhập gói đăng ký không thành công!</string>
+    <string name="external_import_title">Nhập cấu hình</string>
+    <string name="external_import_message">Nhập cấu hình hoặc gói đăng ký được chia sẻ? Nội dung sẽ không được hiển thị.</string>
+    <string name="external_import_importing">Đang nhập…</string>
+    <string name="external_import_invalid">Đã từ chối liên kết nhập</string>
     <string name="title_fragment_settings">Cài đặt phân mảnh (Fragment)</string>
     <string name="title_pref_fragment_packets">Gói tin cần phân mảnh</string>
     <string name="title_pref_fragment_length">Độ dài phân mảnh (tối thiểu-tối đa)</string>

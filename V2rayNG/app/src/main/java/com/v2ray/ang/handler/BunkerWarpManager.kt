@@ -202,13 +202,13 @@ object BunkerWarpManager {
                         val guid = MmkvManager.encodeServerConfig("", profile)
                         if (guid.isNotEmpty()) {
                             MmkvManager.setSelectServer(guid)
-                            LogUtil.i(AppConfig.TAG, "Successfully acquired cloud pool WARP profile from $u")
+                            LogUtil.i(AppConfig.TAG, "Successfully acquired cloud pool WARP profile from ${LogUtil.redactUrl(u)}")
                             return true
                         }
                     }
                 }
             } catch (e: Exception) {
-                LogUtil.w(AppConfig.TAG, "Failed to load warp from $u: ${e.message}")
+                LogUtil.w(AppConfig.TAG, "Failed to load warp from ${LogUtil.redactUrl(u)}: ${e.message}")
             }
         }
         return applyEmbeddedWarpProfile()

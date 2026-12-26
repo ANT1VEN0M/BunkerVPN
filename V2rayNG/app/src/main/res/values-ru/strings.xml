@@ -434,6 +434,10 @@
 
     <string name="import_subscription_success">Подписка импортирована</string>
     <string name="import_subscription_failure">Невозможно импортировать подписку</string>
+    <string name="external_import_title">Импорт конфигурации</string>
+    <string name="external_import_message">Импортировать переданную конфигурацию или подписку? Данные не будут показаны на экране.</string>
+    <string name="external_import_importing">Импорт…</string>
+    <string name="external_import_invalid">Ссылка импорта отклонена</string>
     <string name="title_fragment_settings">Настройки фрагментирования</string>
     <string name="title_pref_fragment_packets">Фрагментирование пакетов</string>
     <string name="title_pref_fragment_length">Длина фрагмента (от — до)</string>

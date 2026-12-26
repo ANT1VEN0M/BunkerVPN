@@ -102,6 +102,7 @@ object AppConfig {
     const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
     const val PREF_HIDE_OFFLINE_SERVERS = "pref_hide_offline_servers"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
+    const val PREF_TASKER_TOKEN = "pref_tasker_token"
 
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -119,6 +120,7 @@ object AppConfig {
     const val TASKER_EXTRA_STRING_BLURB = "com.twofortyfouram.locale.intent.extra.BLURB"
     const val TASKER_EXTRA_BUNDLE_SWITCH = "tasker_extra_bundle_switch"
     const val TASKER_EXTRA_BUNDLE_GUID = "tasker_extra_bundle_guid"
+    const val TASKER_EXTRA_BUNDLE_TOKEN = "tasker_extra_bundle_token"
     const val TASKER_DEFAULT_GUID = "Default"
 
     /** Tags for different proxy modes. */

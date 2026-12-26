@@ -58,7 +58,7 @@ object UpdateCheckerManager {
                 if (!rawJson.isNullOrBlank()) {
                     val info = JsonUtil.fromJsonSafe(rawJson, BunkerVersionPayload::class.java)
                     if (info != null && compareVersions(info.version, BuildConfig.VERSION_NAME) > 0) {
-                        LogUtil.i(AppConfig.TAG, "UpdateChecker: Found newer version via $versionUrl: ${info.version}")
+                        LogUtil.i(AppConfig.TAG, "UpdateChecker: Found newer version via ${LogUtil.redactUrl(versionUrl)}: ${info.version}")
                         return@withContext CheckUpdateResult(
                             hasUpdate = true,
                             latestVersion = info.tagName.ifBlank { "v${info.version}" },
