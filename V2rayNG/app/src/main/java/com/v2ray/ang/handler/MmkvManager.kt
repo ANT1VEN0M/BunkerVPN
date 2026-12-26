@@ -784,9 +784,19 @@ object MmkvManager {
             rawJson = mainStorage.decodeString(KEY_SUB_IDS),
         ) ?: throw ProfileStorageException("Cannot clear all servers with an unreadable subscription index")
         val subscriptions = decodeSubscriptions()
+        // Include orphaned SUB_SERVERS_* indexes too. Otherwise a stale index omitted from
+        // SUB_IDS could continue pointing at payloads after the global payload stores are cleared.
+        val allMainKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot clear all servers because storage keys are unreadable")
+        val indexedSubscriptionIds = allMainKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
         // The default bucket stores manually added profiles and is not returned by
         // decodeSubscriptions(), but its index must be cleared with the other indexes.
-        val subscriptionIds = (subscriptions.map { it.guid } + DEFAULT_SUBSCRIPTION_ID).distinct()
+        val subscriptionIds = (
+            subscriptions.map { it.guid } + indexedSubscriptionIds + DEFAULT_SUBSCRIPTION_ID
+        ).distinct()
 
         // Clear every index first. A failed write must not be followed by deleting payloads
         // that a still-published index references. If a later index write fails, restore the
@@ -833,10 +843,10 @@ object MmkvManager {
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
-        subscriptions.forEach { subscription ->
-            runCatching { subscriptionSnapshotRepository.delete(subscription.guid) }
-                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(subscription.guid))
+        subscriptionIds.filterNot { it == DEFAULT_SUBSCRIPTION_ID }.forEach { subscriptionId ->
+            runCatching { subscriptionSnapshotRepository.delete(subscriptionId) }
+                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription $subscriptionId", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
         }
         count
     }
