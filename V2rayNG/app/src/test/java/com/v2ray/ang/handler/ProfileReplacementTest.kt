@@ -252,6 +252,27 @@ class ProfileReplacementTest {
         )
     }
 
+    @Test
+    fun `treats a missing server index as a new subscription`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
+    }
+
+    @Test
+    fun `preserves a valid empty server index`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
+    }
+
+    @Test
+    fun `rejects a corrupt existing server index instead of treating it as empty`() {
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, "{broken"))
+    }
+
+    @Test
+    fun `rejects duplicate or blank GUIDs in an existing server index`() {
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, """["a","a"]"""))
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, """["a"," "]"""))
+    }
+
     private fun group(type: EConfigType, remarks: String) = ProfileItem.create(type).apply {
         this.remarks = remarks
     }
