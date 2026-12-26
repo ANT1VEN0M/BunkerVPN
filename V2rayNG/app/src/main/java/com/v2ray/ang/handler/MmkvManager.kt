@@ -567,20 +567,20 @@ object MmkvManager {
      * @return The list of all server GUIDs.
      */
     fun decodeAllServerList(): MutableList<String> {
-        val allServers = mutableListOf<String>()
-        val subsList = decodeSubsList()
+        val allServers = linkedSetOf<String>()
+        val subsList = decodeSubsList().toMutableSet()
+        subsList.add(DEFAULT_SUBSCRIPTION_ID)
 
-        // If DEFAULT_SUBSCRIPTION_ID is not in the subscriptions list, add its servers
-        if (!subsList.contains(DEFAULT_SUBSCRIPTION_ID)) {
-            allServers.addAll(decodeServerList(DEFAULT_SUBSCRIPTION_ID))
+        // Include orphaned indexes too: migration and cleanup must not silently miss profiles
+        // merely because a previous partial write removed their ID from SUB_IDS.
+        val indexedIds = mainStorage.allKeys().orEmpty()
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        (subsList + indexedIds).forEach { subscriptionId ->
+            allServers.addAll(decodeServerList(subscriptionId))
         }
-
-        // Add servers from all subscriptions
-        subsList.forEach { guid ->
-            allServers.addAll(decodeServerList(guid))
-        }
-
-        return allServers
+        return allServers.toMutableList()
     }
 
 
@@ -600,6 +600,11 @@ object MmkvManager {
         }
         return JsonUtil.fromJsonSafe(json, ProfileItem::class.java)
     }
+
+    /** Distinguishes a missing payload from a present but unreadable profile JSON. */
+    fun hasServerConfigRecord(guid: String): Boolean =
+        guid.isNotBlank() && profileFullStorage.containsKey(guid)
+
 
 
     /**
@@ -1239,6 +1244,7 @@ object MmkvManager {
             runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
                 .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
             mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
         }
     }
 
