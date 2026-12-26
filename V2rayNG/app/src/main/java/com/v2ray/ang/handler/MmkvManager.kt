@@ -320,6 +320,17 @@ object MmkvManager {
         return withProfileIndexLock {
             val replacedServers = if (append) {
                 emptyList()
+            } else if (protectSubscriptionShrink) {
+                val indexKey = serverListKey(subscriptionId)
+                val decodedIndex = ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = mainStorage.containsKey(indexKey),
+                    rawJson = mainStorage.decodeString(indexKey),
+                )
+                if (decodedIndex == null) {
+                    Log.w(TAG, "Rejected subscription replacement because its existing server index is unreadable")
+                    return@withProfileIndexLock false
+                }
+                decodedIndex
             } else {
                 decodeServerList(subscriptionId).toList()
             }
