@@ -169,7 +169,7 @@ object MmkvManager {
                 mainStorage.remove(backupReadyKey)
                 mainStorage.remove(restoreMarkerKey)
                 mainStorage.remove(appliedKey)
-                return@withProfileIndexLock false
+                return@withProfileIndexLock true
             }
 
             var snapshot = pendingRestore?.let { marker ->
