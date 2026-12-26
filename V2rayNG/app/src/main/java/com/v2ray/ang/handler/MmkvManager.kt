@@ -772,6 +772,9 @@ object MmkvManager {
         withProfileIndexLock {
             val config = decodeServerConfig(guid)
             val subId = getSubscriptionId(config?.subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
             val otherOwners = decodeServersInOtherSubscriptions(subId)
             val serverList = decodeServerList(subId)
             if (!serverList.remove(guid)) return@withProfileIndexLock
@@ -801,6 +804,9 @@ object MmkvManager {
     fun removeServerViaSubid(subscriptionId: String?) {
         withProfileIndexLock {
             val subId = getSubscriptionId(subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
             val serverList = decodeServerList(subId)
             val otherOwners = decodeServersInOtherSubscriptions(subId)
             requireStorageWrite(
@@ -831,6 +837,9 @@ object MmkvManager {
         if (guids.isEmpty()) return
         withProfileIndexLock {
             val subId = getSubscriptionId(subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
             val serverList = decodeServerList(subId)
             val removed = serverList.filter { it in guids }.distinct()
             if (removed.isEmpty()) return@withProfileIndexLock
