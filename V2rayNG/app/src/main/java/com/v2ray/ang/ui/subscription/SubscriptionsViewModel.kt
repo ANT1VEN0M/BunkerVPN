@@ -101,17 +101,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun update(subId: String, item: SubscriptionItem) {
         val idx = subscriptions.indexOfFirst { it.guid == subId }
-        if (idx >= 0 && MmkvManager.updateSubscriptionIfPresent(subId) { stored ->
-                stored.remarks = item.remarks
-                stored.url = item.url
-                stored.enabled = item.enabled
-                stored.autoUpdate = item.autoUpdate
-                stored.allowInsecureUrl = item.allowInsecureUrl
-                stored.updateInterval = item.updateInterval
-                stored.lastUpdated = item.lastUpdated
-                stored.usageInfo = item.usageInfo
-            }
-        ) {
+        if (idx >= 0 && MmkvManager.saveSubscriptionIfPresent(subId, item)) {
             subscriptions[idx] = SubscriptionCache(subId, item)
             SettingsChangeManager.makeSetupGroupTab()
         }
