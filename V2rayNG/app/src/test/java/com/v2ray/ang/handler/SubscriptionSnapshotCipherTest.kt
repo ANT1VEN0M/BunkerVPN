@@ -208,6 +208,30 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository never overwrites a slot pinned by an interrupted restore`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) { backing.remove(key) }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "pinned")))
+        val pinnedSlot = repository.loadLatestSlot("sub-1")!!
+        val pinnedGeneration = repository.loadLatest("sub-1")!!.generation
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 20L, remark = "refresh"), protectedSlot = pinnedSlot))
+
+        val pinned = repository.loadExact("sub-1", pinnedSlot, pinnedGeneration)
+        assertTrue(pinned?.profiles?.first()?.profileJson?.contains("pinned") == true)
+        assertTrue(repository.loadLatest("sub-1")?.profiles?.first()?.profileJson?.contains("refresh") == true)
+    }
+
+    @Test
     fun `repository falls back to the remaining valid slot after corruption`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {
