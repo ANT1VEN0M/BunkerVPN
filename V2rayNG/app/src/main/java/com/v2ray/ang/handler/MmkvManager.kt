@@ -179,12 +179,16 @@ object MmkvManager {
                     subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
                 } else null
             }
-            if (pendingRestore != null && snapshot == null) {
-                Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
-                mainStorage.remove(restoreMarkerKey)
-                mainStorage.remove(backupReadyKey)
-                mainStorage.remove(appliedKey)
-                pendingRestore = null
+            if (ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(
+                    hasPendingRestoreMarker = pendingRestore != null,
+                    pinnedSnapshotAvailable = snapshot != null,
+                )
+            ) {
+                // The exact target of an interrupted restore is unavailable. The other slot
+                // may contain the reverse snapshot of the pre-restore state, not Last-Good.
+                // Preserve all recovery markers and abort instead of guessing another target.
+                Log.e(TAG, "Pinned snapshot generation is unavailable; preserving restore markers and aborting")
+                return@withProfileIndexLock false
             }
 
             var targetMarker: String? = null
