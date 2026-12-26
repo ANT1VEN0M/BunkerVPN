@@ -687,8 +687,12 @@ object SettingsManager {
         guids.forEach { guid ->
             val config = decodeServerConfig(guid)
             if (config == null) {
-                writeFailed = true
-                LogUtil.w(ANG_PACKAGE, "Legacy profile $guid is unreadable; migration remains pending")
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Legacy profile $guid is unreadable; migration remains pending")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping legacy GUID $guid because its profile payload is already absent")
+                }
                 return@forEach
             }
             val subId = config.subscriptionId.ifEmpty { DEFAULT_SUBSCRIPTION_ID }
