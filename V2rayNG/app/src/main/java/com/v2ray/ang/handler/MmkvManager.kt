@@ -739,25 +739,30 @@ object MmkvManager {
      * @param guid The server GUID.
      */
     fun removeServer(guid: String) {
-        if (guid.isBlank()) {
-            return
+        if (guid.isBlank()) return
+
+        withProfileIndexLock {
+            val config = decodeServerConfig(guid)
+            val subId = getSubscriptionId(config?.subscriptionId)
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            val serverList = decodeServerList(subId)
+            if (!serverList.remove(guid)) return@withProfileIndexLock
+
+            requireStorageWrite(
+                persistServerList(serverList, subId),
+                "Failed to publish server removal",
+            )
+
+            val stillOwnedElsewhere = otherOwners?.contains(guid) == true
+            if (getSelectServer() == guid && otherOwners != null && !stillOwnedElsewhere) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+            // If ownership is unreadable, preserve the payload rather than risk breaking
+            // another subscription or a group that still references the same GUID.
+            if (otherOwners != null && !stillOwnedElsewhere) {
+                removeProfilePayloads(listOf(guid))
+            }
         }
-
-        // Get config to determine which subscription to update
-        val config = decodeServerConfig(guid)
-        val subId = getSubscriptionId(config?.subscriptionId)
-
-        // Remove from appropriate server list
-        val serverList = decodeServerList(subId)
-        serverList.remove(guid)
-        encodeServerList(serverList, subId)
-
-        // Clean up storage
-        if (getSelectServer() == guid) {
-            mainStorage.remove(KEY_SELECTED_SERVER)
-        }
-        profileFullStorage.remove(guid)
-        serverAffStorage.remove(guid)
     }
 
     /**
@@ -766,20 +771,26 @@ object MmkvManager {
      * @param subscriptionId The subscription ID.
      */
     fun removeServerViaSubid(subscriptionId: String?) {
-        val subId = getSubscriptionId(subscriptionId)
-        val serverList = decodeServerList(subId)
+        withProfileIndexLock {
+            val subId = getSubscriptionId(subscriptionId)
+            val serverList = decodeServerList(subId)
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            requireStorageWrite(
+                persistServerList(emptyList(), subId),
+                "Failed to clear subscription server index",
+            )
 
-        // Remove all servers in the list
-        serverList.forEach { guid ->
-            if (getSelectServer() == guid) {
+            val selectedServer = getSelectServer()
+            if (selectedServer != null && selectedServer in serverList &&
+                otherOwners != null && selectedServer !in otherOwners
+            ) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            profileFullStorage.remove(guid)
-            serverAffStorage.remove(guid)
-        }
 
-        serverList.clear()
-        encodeServerList(serverList, subId)
+            if (otherOwners != null) {
+                removeProfilePayloads(serverList.filterNot { it in otherOwners })
+            }
+        }
     }
 
     /**
@@ -790,20 +801,28 @@ object MmkvManager {
      */
     fun removeServers(guids: List<String>, subscriptionId: String) {
         if (guids.isEmpty()) return
-        val subId = getSubscriptionId(subscriptionId)
-        val serverList = decodeServerList(subId)
-        if (serverList.removeAll(guids)) {
-            encodeServerList(serverList, subId)
-        }
+        withProfileIndexLock {
+            val subId = getSubscriptionId(subscriptionId)
+            val serverList = decodeServerList(subId)
+            val removed = serverList.filter { it in guids }.distinct()
+            if (removed.isEmpty()) return@withProfileIndexLock
 
-        val selectedServer = getSelectServer()
-        guids.forEach { guid ->
-            if (selectedServer == guid) {
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            serverList.removeAll(removed.toSet())
+            requireStorageWrite(
+                persistServerList(serverList, subId),
+                "Failed to publish bulk server removal",
+            )
+
+            val selectedServer = getSelectServer()
+            if (selectedServer != null && selectedServer in removed &&
+                otherOwners != null && selectedServer !in otherOwners
+            ) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            profileFullStorage.remove(guid)
-            serverAffStorage.remove(guid)
-            serverRawStorage.remove(guid)
+            if (otherOwners != null) {
+                removeProfilePayloads(removed.filterNot { it in otherOwners })
+            }
         }
     }
 
@@ -966,7 +985,12 @@ object MmkvManager {
      * @param config The raw server configuration.
      */
     fun encodeServerRaw(guid: String, config: String) {
-        serverRawStorage.encode(guid, config)
+        withProfileIndexLock {
+            requireStorageWrite(
+                serverRawStorage.encode(guid, config),
+                "Failed to save raw server configuration",
+            )
+        }
     }
 
     /**
@@ -1154,12 +1178,19 @@ object MmkvManager {
      */
     fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
         val key = guid.ifBlank { Utils.getUuid() }
-        subStorage.encode(key, JsonUtil.toJson(subItem))
-
-        val subsList = decodeSubsList()
-        if (!subsList.contains(key)) {
-            subsList.add(key)
-            encodeSubsList(subsList)
+        withProfileIndexLock {
+            requireStorageWrite(
+                subStorage.encode(key, JsonUtil.toJson(subItem)),
+                "Failed to save subscription record",
+            )
+            val subsList = decodeSubsList()
+            if (!subsList.contains(key)) {
+                subsList.add(key)
+                requireStorageWrite(
+                    mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                    "Failed to publish subscription index",
+                )
+            }
         }
     }
 
@@ -1180,7 +1211,12 @@ object MmkvManager {
      * @param subsList The list of subscription IDs.
      */
     fun encodeSubsList(subsList: MutableList<String>) {
-        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
+        withProfileIndexLock {
+            requireStorageWrite(
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                "Failed to save subscription index",
+            )
+        }
     }
 
     /**
