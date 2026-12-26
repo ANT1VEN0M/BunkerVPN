@@ -476,7 +476,8 @@ object MmkvManager {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
             val markerKey = "$KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX$normalizedId"
-            if (mainStorage.decodeBool(markerKey, false)) return@withProfileIndexLock true
+            val completed = mainStorage.decodeBool(markerKey, false)
+            if (completed) return@withProfileIndexLock true
             if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
@@ -487,8 +488,7 @@ object MmkvManager {
                 rawJson = mainStorage.decodeString(indexKey),
             ) ?: throw ProfileStorageException("Cannot migrate legacy index over an unreadable subscription index")
 
-            // A populated index is already authoritative. Never replace it with stale legacy data.
-            if (existing.isEmpty()) {
+            if (ProfileReplacement.shouldPublishLegacyServerIndex(existing, completed)) {
                 requireStorageWrite(persistServerList(serverList, normalizedId), "Failed to migrate legacy server index")
             }
             requireStorageWrite(mainStorage.encode(markerKey, true), "Failed to mark legacy server index migration")
