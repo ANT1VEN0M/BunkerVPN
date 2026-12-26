@@ -1310,24 +1310,29 @@ object MmkvManager {
                 subStorage.encode(key, JsonUtil.toJson(subItem)),
                 "Failed to save subscription record",
             )
-            val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
-            val subsList = if (indexExists) {
-                ProfileReplacement.decodeExistingServerIndex(
-                    indexExists = true,
-                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-                ) ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
-            } else {
-                subStorage.allKeys()?.toMutableList()
-                    ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
-            }
-            if (!subsList.contains(key)) {
-                subsList.add(key)
-                val published = mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
-                if (!published) {
-                    // Do not leave a newly-created, unreachable subscription record behind.
-                    if (!existedBefore) subStorage.remove(key)
-                    throw ProfileStorageException("Failed to publish subscription index")
+            try {
+                val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
+                val subsList = if (indexExists) {
+                    ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = true,
+                        rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                    ) ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+                } else {
+                    subStorage.allKeys()?.toMutableList()
+                        ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
                 }
+                if (!subsList.contains(key)) {
+                    subsList.add(key)
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                        "Failed to publish subscription index",
+                    )
+                }
+            } catch (error: Throwable) {
+                // A failed index read or publication must not leave a newly-created, unreachable
+                // subscription record behind. Existing records are preserved unchanged.
+                if (!existedBefore) subStorage.remove(key)
+                throw error
             }
         }
         return key
