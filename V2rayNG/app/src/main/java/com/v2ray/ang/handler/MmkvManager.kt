@@ -137,7 +137,7 @@ object MmkvManager {
     fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
-            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+            if (!subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
 
@@ -628,10 +628,7 @@ object MmkvManager {
 
         return withProfileIndexLock {
             val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
-            if (protectSubscriptionShrink &&
-                (normalizedSubscriptionId == DEFAULT_SUBSCRIPTION_ID ||
-                    !subStorage.containsKey(normalizedSubscriptionId))
-            ) {
+            if (protectSubscriptionShrink && !subStorage.containsKey(normalizedSubscriptionId)) {
                 Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
                 return@withProfileIndexLock false
             }
@@ -1241,7 +1238,7 @@ object MmkvManager {
         transform: (SubscriptionItem) -> Unit,
     ): Boolean = withProfileIndexLock {
         val normalizedId = getSubscriptionId(subscriptionId)
-        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+        if (!subStorage.containsKey(normalizedId)) {
             return@withProfileIndexLock false
         }
         val raw = subStorage.decodeString(normalizedId) ?: return@withProfileIndexLock false
