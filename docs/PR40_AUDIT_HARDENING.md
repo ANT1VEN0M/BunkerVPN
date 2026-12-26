@@ -39,7 +39,7 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 - Remote profile replacement checks that its subscription record still exists while holding the same lock before writing payloads or publishing the new profile index.
 - Single-profile and server-index writes reject non-default subscription IDs whose subscription record has already been removed. This prevents a delayed auto-policy-group update from recreating a deleted subscription's profile index.
 - The periodic updater does not reschedule a task after its subscription record disappears.
-- Remaining validation: exercise deletion racing with a real multi-process worker and verify the native MMKV test environment separately; the existing `SubscriptionIndexTest` currently fails with `UnsatisfiedLinkError` in the CI JVM and is unchanged from `main`.
+- Remaining validation: exercise deletion racing with a real multi-process worker. `SubscriptionIndexTest` now targets the pure JVM codec and does not initialize native MMKV.
 
 
 - Subscription-order writes now filter IDs against the current subscription store while holding the same lock, so a stale UI ordering snapshot cannot republish a removed ID.
@@ -48,3 +48,6 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 
 - Subscription-index parsing/filtering is extracted into a pure JVM-testable codec. The index writer now uses the current MMKV key set and drops stale IDs before publishing order changes.
 - Server removal helpers refuse to create or rewrite indexes for non-default subscriptions whose records have already been deleted.
+
+
+- Snapshot restore explicitly continues to reject the default/manual profile bucket, even when a default subscription metadata record exists.
