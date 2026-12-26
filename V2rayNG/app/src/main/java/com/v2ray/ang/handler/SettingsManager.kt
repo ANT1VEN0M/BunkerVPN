@@ -603,13 +603,19 @@ object SettingsManager {
                 }
                 continue
             }
-            profile.pinnedCA256 = profile.pinSHA256
-            profile.pinSHA256 = null
-            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure {
-                    writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
+            runCatching {
+                MmkvManager.updateServerConfigIfPresent(guid) { current ->
+                    if (current.configType == EConfigType.HYSTERIA2 &&
+                        !current.pinSHA256.isNullOrEmpty() && current.pinnedCA256.isNullOrEmpty()
+                    ) {
+                        current.pinnedCA256 = current.pinSHA256
+                        current.pinSHA256 = null
+                    }
                 }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
+            }
         }
 
         if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
@@ -647,16 +653,22 @@ object SettingsManager {
                 }
                 continue
             }
-            profile.proxyChainProfileList = profile.proxyChainProfiles
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-            profile.proxyChainProfiles = null
-            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure {
-                    writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
+            runCatching {
+                MmkvManager.updateServerConfigIfPresent(guid) { current ->
+                    if (current.proxyChainProfiles.isNullOrEmpty().not() &&
+                        current.proxyChainProfileList.isNullOrEmpty()
+                    ) {
+                        current.proxyChainProfileList = current.proxyChainProfiles
+                            ?.split(",")
+                            ?.map { it.trim() }
+                            ?.filter { it.isNotEmpty() }
+                        current.proxyChainProfiles = null
+                    }
                 }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
+            }
         }
 
         if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
