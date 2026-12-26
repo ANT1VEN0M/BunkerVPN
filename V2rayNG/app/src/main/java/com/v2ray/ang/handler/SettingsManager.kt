@@ -610,7 +610,9 @@ object SettingsManager {
             }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
+            LogUtil.w(ANG_PACKAGE, "Could not persist Hysteria2 migration marker; it will be retried")
+        }
     }
 
     private fun migrateProxyChainProfileList() {
@@ -655,7 +657,9 @@ object SettingsManager {
             }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
+            LogUtil.w(ANG_PACKAGE, "Could not persist proxy-chain migration marker; it will be retried")
+        }
     }
 
     /**
@@ -708,11 +712,15 @@ object SettingsManager {
                 }
                 return@forEach
             }
-            runCatching { MmkvManager.migrateLegacyServerIndexOnce(serverGuids, subId) }
-                .onFailure {
+            runCatching {
+                if (!MmkvManager.migrateLegacyServerIndexOnce(serverGuids, subId)) {
                     writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
+                    LogUtil.w(ANG_PACKAGE, "Legacy server index migration could not publish subscription $subId; will retry next startup")
                 }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
+            }
         }
 
         if (!writeFailed && MmkvManager.encodeSettings(migrationKey, true)) {
