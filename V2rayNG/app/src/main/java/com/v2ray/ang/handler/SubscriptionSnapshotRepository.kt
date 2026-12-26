@@ -80,7 +80,7 @@ internal class SubscriptionSnapshotRepository(
         return runCatching {
             store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A)) != null ||
                 store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B)) != null
-        }.getOrDefault(false)
+        }.getOrDefault(true)
     }
 
     fun loadLatest(subscriptionId: String): SubscriptionSnapshot? {
