@@ -2,6 +2,7 @@ package com.v2ray.ang.handler
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.tencent.mmkv.MMKV
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
@@ -95,12 +96,28 @@ internal class SubscriptionSnapshotCipher(
  * Android Keystore-backed key provider. An existing but unusable key is never silently
  * replaced: doing so would make existing snapshots appear to be recoverable when they are not.
  */
-internal class AndroidKeystoreSnapshotKeyProvider : SnapshotKeyProvider {
+internal class AndroidKeystoreSnapshotKeyProvider(
+    private val snapshotStorage: MMKV,
+) : SnapshotKeyProvider {
     override fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(KEY_ALIAS)) {
-            return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
                 ?: throw GeneralSecurityException("Existing snapshot key is unavailable")
+            if (!snapshotStorage.containsKey(KEY_INITIALIZED)) {
+                if (!snapshotStorage.encode(KEY_INITIALIZED, true)) {
+                    throw GeneralSecurityException("Could not persist snapshot key state")
+                }
+            }
+            return existingKey
+        }
+
+        val hasStoredSnapshots = snapshotStorage.allKeys().orEmpty()
+            .any { it.startsWith(SNAPSHOT_KEY_PREFIX) }
+        if (snapshotStorage.containsKey(KEY_INITIALIZED) || hasStoredSnapshots) {
+            throw GeneralSecurityException(
+                "Snapshot encryption key is missing; refusing to replace the key and invalidate backups"
+            )
         }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
@@ -115,11 +132,18 @@ internal class AndroidKeystoreSnapshotKeyProvider : SnapshotKeyProvider {
                 .setRandomizedEncryptionRequired(true)
                 .build(),
         )
-        return generator.generateKey()
+        val generatedKey = generator.generateKey()
+        if (!snapshotStorage.encode(KEY_INITIALIZED, true)) {
+            keyStore.deleteEntry(KEY_ALIAS)
+            throw GeneralSecurityException("Could not persist snapshot key state")
+        }
+        return generatedKey
     }
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "bunker_subscription_snapshot_v1"
+        const val KEY_INITIALIZED = "bunker_snapshot_key_initialized"
+        const val SNAPSHOT_KEY_PREFIX = "bunker_subscription_snapshot_"
     }
 }
