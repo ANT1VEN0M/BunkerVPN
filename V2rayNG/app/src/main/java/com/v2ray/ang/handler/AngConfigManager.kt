@@ -14,6 +14,7 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.SubscriptionUsageInfo
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
+import com.v2ray.ang.extension.isGroupType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.fmt.CustomOutboundFmt
@@ -323,9 +324,16 @@ object AngConfigManager {
         protectSubscriptionShrink: Boolean = false,
     ): Boolean {
         if (configs.isEmpty()) return false
-        val oldCount = if (protectSubscriptionShrink && !append) MmkvManager.decodeServerList(subid).size else 0
-        if (ProfileReplacement.shouldRejectSubscriptionShrink(oldCount, configs.size, protectSubscriptionShrink)) {
-            LogUtil.i(AppConfig.TAG, "Rejected suspicious subscription shrink: $oldCount -> ${configs.size} profiles")
+        val oldCount = if (protectSubscriptionShrink && !append) {
+            MmkvManager.decodeServerList(subid).count { guid ->
+                MmkvManager.decodeServerConfig(guid)?.configType?.isGroupType() != true
+            }
+        } else {
+            0
+        }
+        val newCount = configs.count { !it.profile.configType.isGroupType() }
+        if (ProfileReplacement.shouldRejectSubscriptionShrink(oldCount, newCount, protectSubscriptionShrink)) {
+            LogUtil.i(AppConfig.TAG, "Rejected suspicious subscription shrink: $oldCount -> $newCount server profiles")
             return false
         }
         val keyToProfile = linkedMapOf<String, ProfileItem>()
