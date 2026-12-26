@@ -212,7 +212,10 @@ object MmkvManager {
 
         val snapshotProfiles = serverGuids.map { guid ->
             val profileJson = profileFullStorage.decodeString(guid) ?: return false
-            if (profileJson.isBlank() || JsonUtil.fromJsonSafe(profileJson, ProfileItem::class.java) == null) {
+            if (profileJson.isBlank()) return false
+            val decodedProfile = JsonUtil.fromJsonSafe(profileJson, ProfileItem::class.java) ?: return false
+            if (decodedProfile.subscriptionId.isNotBlank() && decodedProfile.subscriptionId != normalizedId) {
+                Log.w(TAG, "Rejected snapshot because a profile belongs to another subscription")
                 return false
             }
             val affiliationJson = serverAffStorage.decodeString(guid)
