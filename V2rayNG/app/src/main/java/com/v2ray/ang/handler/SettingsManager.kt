@@ -567,6 +567,7 @@ object SettingsManager {
         }
 
         val serverList = decodeAllServerList()
+        var writeFailed = false
 
         for (guid in serverList) {
             val profile = decodeServerConfig(guid) ?: continue
@@ -576,13 +577,21 @@ object SettingsManager {
             if (profile.pinSHA256.isNullOrEmpty() || !profile.pinnedCA256.isNullOrEmpty()) {
                 continue
             }
+            val subId = profile.subscriptionId
+            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
+                LogUtil.w(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid")
+                continue
+            }
             profile.pinnedCA256 = profile.pinSHA256
             profile.pinSHA256 = null
             runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid", it) }
+                .onFailure {
+                    writeFailed = true
+                    LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
+                }
         }
 
-        MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
     }
 
     private fun migrateProxyChainProfileList() {
@@ -593,10 +602,16 @@ object SettingsManager {
         }
 
         val serverList = decodeAllServerList()
+        var writeFailed = false
 
         for (guid in serverList) {
             val profile = decodeServerConfig(guid) ?: continue
             if (profile.proxyChainProfiles.isNullOrEmpty() || !profile.proxyChainProfileList.isNullOrEmpty()) {
+                continue
+            }
+            val subId = profile.subscriptionId
+            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
+                LogUtil.w(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid")
                 continue
             }
             profile.proxyChainProfileList = profile.proxyChainProfiles
@@ -605,10 +620,13 @@ object SettingsManager {
                 ?.filter { it.isNotEmpty() }
             profile.proxyChainProfiles = null
             runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid", it) }
+                .onFailure {
+                    writeFailed = true
+                    LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
+                }
         }
 
-        MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
     }
 
     /**
@@ -651,15 +669,23 @@ object SettingsManager {
             subscriptionServerMap.getOrPut(subId) { mutableListOf() }.add(guid)
         }
 
-        // Update each subscription's serverList (including default subscription)
+        // Publish each index only when its owning subscription still exists. Orphaned
+        // legacy profiles are skipped; actual storage write failures leave the migration
+        // pending so another process/startup can retry instead of silently losing the index.
+        var writeFailed = false
         subscriptionServerMap.forEach { (subId, serverGuids) ->
+            if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
+                LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
+                return@forEach
+            }
             runCatching { MmkvManager.encodeServerList(serverGuids, subId) }
-                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping legacy index migration for missing subscription $subId", it) }
+                .onFailure {
+                    writeFailed = true
+                    LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
+                }
         }
 
-
-        // Mark migration as complete
-        MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
     }
 
     /**
