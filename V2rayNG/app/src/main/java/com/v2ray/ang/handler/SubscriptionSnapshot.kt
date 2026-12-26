@@ -47,7 +47,7 @@ internal data class SubscriptionSnapshotProfile(
     val affiliationJson: String?,
 )
 
-internal data class SubscriptionSnapshotPreview(
+data class SubscriptionSnapshotPreview(
     val createdAtMillis: Long,
     val profileCount: Int,
 )
