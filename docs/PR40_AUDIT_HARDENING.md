@@ -1,0 +1,33 @@
+# PR #40 audit hardening follow-up
+
+This branch contains follow-up changes based on the independent read-only audit of the
+Last-Good Snapshot implementation.
+
+## Changes
+
+- Startup cleanup of legacy built-in subscriptions is now best-effort. Missing legacy
+  records are skipped, and a damaged legacy index is logged instead of crashing
+  `Application.onCreate` in every process.
+- Snapshot capture releases malformed or stale restore markers. If another valid
+  snapshot remains, its slot is protected while the other slot receives the new capture.
+- A new restore marker is persisted only after the selected snapshot and every profile
+  payload have passed validation.
+- Profile deletion paths (`removeServer`, `removeServerViaSubid`, and `removeServers`)
+  now serialize through the shared MMKV profile-index lock.
+- Subscription record/index writes and raw profile writes now use the same lock.
+- Deletion preserves payloads whenever another subscription index still owns the GUID
+  or ownership cannot be established safely.
+
+## Validation status
+
+The changes require the Android PR workflow:
+` :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug `.
+
+The following high-risk areas remain explicitly open until dedicated tests/review are added:
+
+- Real MMKV multi-process contention and crash injection.
+- Android Keystore first-use under parallel process startup.
+- Full transactional behavior when cleanup fails after index publication.
+- Integration coverage for restore, subscription removal, and global clear.
+
+This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
