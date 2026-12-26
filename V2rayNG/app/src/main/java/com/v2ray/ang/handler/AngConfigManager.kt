@@ -324,18 +324,6 @@ object AngConfigManager {
         protectSubscriptionShrink: Boolean = false,
     ): Boolean {
         if (configs.isEmpty()) return false
-        val oldCount = if (protectSubscriptionShrink && !append) {
-            MmkvManager.decodeServerList(subid).count { guid ->
-                MmkvManager.decodeServerConfig(guid)?.configType?.isGroupType() != true
-            }
-        } else {
-            0
-        }
-        val newCount = configs.count { !it.profile.configType.isGroupType() }
-        if (ProfileReplacement.shouldRejectSubscriptionShrink(oldCount, newCount, protectSubscriptionShrink)) {
-            LogUtil.i(AppConfig.TAG, "Rejected suspicious subscription shrink: $oldCount -> $newCount server profiles")
-            return false
-        }
         val keyToProfile = linkedMapOf<String, ProfileItem>()
         val rawConfigs = mutableMapOf<String, String>()
 
@@ -350,8 +338,8 @@ object AngConfigManager {
             rawConfigs = rawConfigs,
             subscriptionId = subid,
             append = append,
+            protectSubscriptionShrink = protectSubscriptionShrink,
         )
-        return true
     }
 
     /**
