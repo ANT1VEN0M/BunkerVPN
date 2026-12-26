@@ -25,6 +25,7 @@ import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isGroupType
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
@@ -326,8 +327,18 @@ object MmkvManager {
                 val oldCount = replacedServers.count { guid ->
                     decodeServerConfig(guid)?.configType?.isGroupType() == false
                 }
-                val newCount = profiles.values.count { !it.configType.isGroupType() }
-                if (ProfileReplacement.shouldRejectSubscriptionShrink(oldCount, newCount, true)) {
+                val newServerProfiles = profiles.values.filterNot { it.configType.isGroupType() }
+                val newCount = newServerProfiles.size
+                // A successfully parsed single CUSTOM payload is a complete config, not a truncated node feed.
+                val isSingleCustomConfig = newServerProfiles.singleOrNull()?.configType in
+                    setOf(EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND)
+                if (ProfileReplacement.shouldRejectSubscriptionShrink(
+                        oldCount = oldCount,
+                        newCount = newCount,
+                        protectSubscriptionShrink = true,
+                        isSingleCustomConfig = isSingleCustomConfig,
+                    )
+                ) {
                     Log.w(TAG, "Rejected suspicious subscription shrink: $oldCount -> $newCount server profiles")
                     return@withProfileIndexLock false
                 }
