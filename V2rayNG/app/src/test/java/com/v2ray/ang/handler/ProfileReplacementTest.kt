@@ -215,9 +215,9 @@ class ProfileReplacementTest {
     }
 
     @Test
-    fun `does not treat empty parse results as shrink decisions`() {
+    fun `rejects a group-only replacement after a large subscription`() {
         assertEquals(
-            false,
+            true,
             ProfileReplacement.shouldRejectSubscriptionShrink(
                 oldCount = 100,
                 newCount = 0,
