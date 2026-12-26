@@ -233,21 +233,11 @@ object MmkvManager {
             }
 
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
-            // A GUID may also be indexed by another subscription without appearing in a group.
-            // If either ownership source is unreadable, keep all old payloads rather than guessing.
-            val safeGroupReferences = if (
-                otherSubscriptionServers == null || referencedByOtherGroups == null
-            ) {
-                null
-            } else {
-                referencedByOtherGroups
-            }
             val removablePayloads = ProfileReplacement.findRemovablePayloads(
                 replacedServers = currentServers,
                 replacementServers = snapshot.serverGuids.toSet(),
                 protectedServer = snapshot.selectedGuid,
-                serversReferencedByOtherGroups = safeGroupReferences,
-                protectedServers = otherSubscriptionServers.orEmpty(),
+                serversReferencedByOtherGroups = referencedByOtherGroups,
             )
             removeProfilePayloads(removablePayloads)
             mainStorage.remove(restoreMarkerKey)
@@ -291,26 +281,9 @@ object MmkvManager {
             profiles = snapshotProfiles,
             selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
         )
-        val pendingMarker = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
-        val pinnedSlot = pendingMarker?.let { marker ->
-            val parts = marker.split(':')
-            val generation = parts.getOrNull(1)?.toLongOrNull()
-            val slot = parts.firstOrNull()
-            if (parts.size != 2 || generation == null ||
-                slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
-            ) {
-                // Do not overwrite either fallback slot while a malformed recovery marker exists.
-                Log.w(TAG, "Skipping snapshot capture because the pending restore marker is unreadable")
-                return true
-            }
-            if (subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation) == null) {
-                // The pinned source may have expired or become corrupt. Preserve the other slot
-                // for the restore path's explicit fallback instead of overwriting it during refresh.
-                Log.w(TAG, "Skipping snapshot capture because the pinned restore generation is unavailable")
-                return true
-            }
-            slot
-        }
+        val pinnedSlot = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
+            ?.substringBefore(':')
+            ?.takeIf { it == SubscriptionSnapshotCipher.SLOT_A || it == SubscriptionSnapshotCipher.SLOT_B }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
 
