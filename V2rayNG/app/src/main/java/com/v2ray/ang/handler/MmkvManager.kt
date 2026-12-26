@@ -1288,10 +1288,12 @@ object MmkvManager {
         withProfileIndexLock {
             // Callers may hold a stale UI/background snapshot of the subscription order.
             // Never let that stale list republish an ID removed by another process.
-            val existingIds = subsList
-                .map(::getSubscriptionId)
-                .distinct()
-                .filter { subStorage.containsKey(it) }
+            val storedIds = subStorage.allKeys()?.toSet()
+                ?: throw ProfileStorageException("Cannot save subscription order because storage keys are unreadable")
+            val existingIds = SubscriptionIndexCodec.filterExisting(
+                subsList.map(::getSubscriptionId),
+                storedIds,
+            )
             requireStorageWrite(
                 mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(existingIds)),
                 "Failed to save subscription index",
@@ -1305,13 +1307,8 @@ object MmkvManager {
      * @return The list of subscription IDs.
      */
     fun decodeSubsList(): MutableList<String> {
-        val json = mainStorage.decodeString(KEY_SUB_IDS)
-        return if (json.isNullOrBlank()) {
-            mutableListOf()
-        } else {
-            // Keep the first occurrence so a damaged index cannot produce duplicate Compose keys.
-            JsonUtil.fromJsonSafe(json, Array<String>::class.java)?.distinct()?.toMutableList() ?: mutableListOf()
-        }
+        // Keep the first occurrence so a damaged index cannot produce duplicate Compose keys.
+        return SubscriptionIndexCodec.decode(mainStorage.decodeString(KEY_SUB_IDS)).toMutableList()
     }
 
     //endregion
