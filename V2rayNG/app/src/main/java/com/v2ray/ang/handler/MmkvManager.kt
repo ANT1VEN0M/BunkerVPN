@@ -185,6 +185,19 @@ object MmkvManager {
             }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
+            // Snapshot payloads are globally keyed by GUID. Refuse restore if any GUID is also
+            // indexed by another subscription, or if ownership cannot be established; otherwise
+            // restoring this subscription could silently overwrite another subscription's data.
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
+                    snapshot.serverGuids,
+                    otherSubscriptionServers,
+                )
+            ) {
+                Log.w(TAG, "Snapshot restore rejected because profile ownership is shared or unreadable")
+                return@withProfileIndexLock false
+            }
+
             val indexKey = serverListKey(normalizedId)
             val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
                 indexExists = mainStorage.containsKey(indexKey),
@@ -260,7 +273,6 @@ object MmkvManager {
             )
 
             val previousSelection = getSelectServer()
-            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
             if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, otherSubscriptionServers)) {
                 if (snapshot.selectedGuid != null) {
                     requireStorageWrite(
