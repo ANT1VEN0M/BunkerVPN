@@ -84,14 +84,19 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     }
 
     fun remove(subId: String): Boolean {
-        val changed = subscriptions.removeAll { it.guid == subId }
-        if (changed) {
-            _lastGoodSnapshots.value = _lastGoodSnapshots.value - subId
+        if (subscriptions.none { it.guid == subId }) return false
+        return try {
             SettingsManager.removeSubscriptionWithDefault(subId)
+            subscriptions.removeAll { it.guid == subId }
+            _lastGoodSnapshots.value = _lastGoodSnapshots.value - subId
             SettingsChangeManager.makeSetupGroupTab()
+            _subsFlow.value = subscriptions.toList()
+            true
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to remove subscription $subId", error)
+            toastError(R.string.toast_failure)
+            false
         }
-        _subsFlow.value = subscriptions.toList()
-        return changed
     }
 
     fun update(subId: String, item: SubscriptionItem) {
