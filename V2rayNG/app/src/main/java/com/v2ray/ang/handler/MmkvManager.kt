@@ -303,7 +303,15 @@ object MmkvManager {
      * Null means at least one existing index is unreadable, so selection must be left untouched.
      */
     private fun decodeServersInOtherSubscriptions(subscriptionId: String): Set<String>? {
-        val otherIds = decodeSubsList().toMutableSet()
+        val subscriptionIds = if (mainStorage.containsKey(KEY_SUB_IDS)) {
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: return null
+        } else {
+            emptyList()
+        }
+        val otherIds = subscriptionIds.toMutableSet()
         otherIds.add(DEFAULT_SUBSCRIPTION_ID)
         otherIds.remove(getSubscriptionId(subscriptionId))
 
