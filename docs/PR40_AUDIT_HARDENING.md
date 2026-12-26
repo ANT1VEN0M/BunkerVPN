@@ -64,6 +64,7 @@ The dependent follow-up branch `fix/pr41-audit-followup` adds:
   when persistence fails.
 - Cancellation of periodic work when a subscription no longer exists.
 
-Native MMKV multi-process/crash integration coverage and the remaining low-priority
-snapshot orphan-artifact cleanup observations are still open; these changes do not claim
-to prove those behaviors.
+Native MMKV multi-process/crash integration coverage remains open; these changes do not
+claim to prove those behaviors. Legacy cleanup now also detects encrypted snapshot blobs
+for known legacy subscription IDs, including unreadable blobs, so they can be included in
+the guarded cleanup path.
