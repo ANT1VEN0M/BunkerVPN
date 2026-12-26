@@ -25,9 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withContext
 
-internal data class LastGoodSnapshotInfo(
+data class LastGoodSnapshotInfo(
     val createdAtMillis: Long,
     val profileCount: Int,
 )
