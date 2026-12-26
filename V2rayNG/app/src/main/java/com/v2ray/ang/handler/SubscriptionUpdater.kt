@@ -89,6 +89,10 @@ object SubscriptionUpdater {
         }
         if (!updated) return false
         syncOne(context, subId)
+        if (MmkvManager.decodeSubscription(subId) == null) {
+            cancelOne(context, subId)
+            return false
+        }
         return true
     }
 
@@ -158,6 +162,14 @@ object SubscriptionUpdater {
             existingWorkPolicy,
             request
         )
+
+        // Close the delete-vs-enqueue race: deletion may cancel before this enqueue reaches
+        // WorkManager. Recheck after publication and remove any work for a vanished record.
+        if (MmkvManager.decodeSubscription(subId) == null) {
+            cancelOne(context, subId)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: removed work enqueued during concurrent deletion for $subId")
+            return
+        }
 
         LogUtil.i(
             AppConfig.TAG,
