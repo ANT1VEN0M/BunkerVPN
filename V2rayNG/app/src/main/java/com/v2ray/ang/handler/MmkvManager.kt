@@ -779,6 +779,10 @@ object MmkvManager {
      * @return The number of server configurations removed.
      */
     fun removeAllServer(): Int = withProfileIndexLock {
+        ProfileReplacement.decodeExistingServerIndex(
+            indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+            rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+        ) ?: throw ProfileStorageException("Cannot clear all servers with an unreadable subscription index")
         val subscriptions = decodeSubscriptions()
         // The default bucket stores manually added profiles and is not returned by
         // decodeSubscriptions(), but its index must be cleared with the other indexes.
@@ -991,7 +995,10 @@ object MmkvManager {
                 indexExists = mainStorage.containsKey(serverIndexKey),
                 rawJson = mainStorage.decodeString(serverIndexKey),
             ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable server index")
-            val subsList = decodeSubsList()
+            val subsList = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
             // Commit indexes before deleting payloads. If either write fails, profile data and
