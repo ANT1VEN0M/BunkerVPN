@@ -100,6 +100,22 @@ object MmkvManager {
         }
     }
 
+    /**
+     * Checks whether a legacy subscription has persisted state before attempting destructive
+     * cleanup during startup. A malformed global subscription list is treated as unknown, not
+     * as proof that every legacy subscription exists.
+     */
+    fun hasSubscriptionArtifacts(subscriptionId: String): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        val listed = mainStorage.decodeString(KEY_SUB_IDS)?.let { raw ->
+            JsonUtil.fromJsonSafe(raw, Array<String>::class.java)?.contains(normalizedId) == true
+        } ?: false
+        listed ||
+            mainStorage.containsKey(serverListKey(normalizedId)) ||
+            subStorage.containsKey(normalizedId) ||
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+    }
+
     fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
