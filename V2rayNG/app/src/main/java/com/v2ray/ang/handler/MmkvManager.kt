@@ -1281,6 +1281,11 @@ object MmkvManager {
         return JsonUtil.fromJsonSafe(json, SubscriptionItem::class.java)
     }
 
+    /** Distinguishes a missing subscription from a present but unreadable record. */
+    fun hasSubscriptionRecord(subscriptionId: String): Boolean =
+        subStorage.containsKey(getSubscriptionId(subscriptionId))
+
+
     /**
      * Updates an existing subscription without recreating a record that was deleted by
      * another process while a background refresh was running.
