@@ -110,6 +110,12 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `snapshot failure blocks replacement only while recovery is pending`() {
+        assertEquals(true, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(true))
+        assertEquals(false, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(false))
+    }
+
+    @Test
     fun `snapshot restore rejects shared profile payloads`() {
         assertEquals(
             true,
