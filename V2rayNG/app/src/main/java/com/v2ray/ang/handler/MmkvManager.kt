@@ -1316,7 +1316,8 @@ object MmkvManager {
                     ProfileReplacement.decodeExistingServerIndex(
                         indexExists = true,
                         rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-                    ) ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+                    )?.toMutableList()
+                        ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
                 } else {
                     subStorage.allKeys()?.toMutableList()
                         ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
