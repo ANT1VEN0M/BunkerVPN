@@ -33,18 +33,26 @@ internal class SubscriptionSnapshotRepository(
     private val cipher: SubscriptionSnapshotCipher,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    fun save(snapshot: SubscriptionSnapshot): Boolean {
+    fun save(snapshot: SubscriptionSnapshot, protectedSlot: String? = null): Boolean {
         if (!snapshot.validate(snapshot.subscriptionId)) return false
         val current = readSlots(snapshot.subscriptionId)
         val maxGeneration = current.maxOfOrNull { it.snapshot.generation } ?: 0L
         if (maxGeneration == Long.MAX_VALUE) return false
 
         val next = snapshot.copy(generation = maxGeneration + 1L)
-        val targetSlot = when {
-            current.none { it.slot == SubscriptionSnapshotCipher.SLOT_A } -> SubscriptionSnapshotCipher.SLOT_A
-            current.none { it.slot == SubscriptionSnapshotCipher.SLOT_B } -> SubscriptionSnapshotCipher.SLOT_B
-            else -> current.minBy { it.snapshot.generation }.slot
-        }
+        // A pending restore marker pins its source slot/generation until restore completes.
+        // Never overwrite that slot during an intervening subscription refresh.
+        val writableSlots = listOf(
+            SubscriptionSnapshotCipher.SLOT_A,
+            SubscriptionSnapshotCipher.SLOT_B,
+        ).filter { it != protectedSlot }
+        val targetSlot = writableSlots.firstOrNull { slot ->
+            current.none { it.slot == slot }
+        } ?: current
+            .filter { it.slot in writableSlots }
+            .minByOrNull { it.snapshot.generation }
+            ?.slot
+            ?: return false
 
         val encrypted = runCatching {
             cipher.encrypt(
