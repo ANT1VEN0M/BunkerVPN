@@ -1255,6 +1255,20 @@ object MmkvManager {
         true
     }
 
+    /** Replaces an existing subscription record without adding it back to SUB_IDS. */
+    fun saveSubscriptionIfPresent(subscriptionId: String, item: SubscriptionItem): Boolean =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+            requireStorageWrite(
+                subStorage.encode(normalizedId, JsonUtil.toJson(item)),
+                "Failed to save existing subscription record",
+            )
+            true
+        }
+
     /**
      * Encodes the subscription list.
      *
