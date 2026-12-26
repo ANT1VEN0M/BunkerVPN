@@ -210,7 +210,8 @@ object MmkvManager {
             )
 
             val previousSelection = getSelectServer()
-            if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, currentServers)) {
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, otherSubscriptionServers)) {
                 if (snapshot.selectedGuid != null) {
                     requireStorageWrite(
                         mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
@@ -291,6 +292,28 @@ object MmkvManager {
 
     private fun serverListKey(subscriptionId: String): String {
         return "$KEY_SUB_SERVER_PREFIX${getSubscriptionId(subscriptionId)}"
+    }
+
+    /**
+     * Reads profile ownership from every other subscription, including the default/manual bucket.
+     * Null means at least one existing index is unreadable, so selection must be left untouched.
+     */
+    private fun decodeServersInOtherSubscriptions(subscriptionId: String): Set<String>? {
+        val otherIds = decodeSubsList().toMutableSet()
+        otherIds.add(DEFAULT_SUBSCRIPTION_ID)
+        otherIds.remove(getSubscriptionId(subscriptionId))
+
+        val servers = mutableSetOf<String>()
+        for (otherId in otherIds) {
+            val key = serverListKey(otherId)
+            if (!mainStorage.containsKey(key)) continue
+            val decoded = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(key),
+            ) ?: return null
+            servers.addAll(decoded)
+        }
+        return servers
     }
 
     /**
