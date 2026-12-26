@@ -40,3 +40,7 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 - Single-profile and server-index writes reject non-default subscription IDs whose subscription record has already been removed. This prevents a delayed auto-policy-group update from recreating a deleted subscription's profile index.
 - The periodic updater does not reschedule a task after its subscription record disappears.
 - Remaining validation: exercise deletion racing with a real multi-process worker and verify the native MMKV test environment separately; the existing `SubscriptionIndexTest` currently fails with `UnsatisfiedLinkError` in the CI JVM and is unchanged from `main`.
+
+
+- Subscription-order writes now filter IDs against the current subscription store while holding the same lock, so a stale UI ordering snapshot cannot republish a removed ID.
+- Legacy startup cleanup treats a valid empty per-subscription server index as already-cleaned state. Corrupt indexes remain visible to the guarded cleanup path, but empty indexes no longer trigger repeated cleanup on every process start.
