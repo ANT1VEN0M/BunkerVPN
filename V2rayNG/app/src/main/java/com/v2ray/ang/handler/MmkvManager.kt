@@ -1256,7 +1256,7 @@ object MmkvManager {
     fun saveSubscriptionIfPresent(subscriptionId: String, item: SubscriptionItem): Boolean =
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
-            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+            if (!subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
             requireStorageWrite(
