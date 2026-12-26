@@ -330,8 +330,9 @@ object MmkvManager {
                 val newServerProfiles = profiles.values.filterNot { it.configType.isGroupType() }
                 val newCount = newServerProfiles.size
                 // A successfully parsed single CUSTOM payload is a complete config, not a truncated node feed.
-                val isSingleCustomConfig = newServerProfiles.singleOrNull()?.configType in
-                    setOf(EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND)
+                val singleConfigType = newServerProfiles.singleOrNull()?.configType
+                val isSingleCustomConfig = singleConfigType == EConfigType.CUSTOM ||
+                    singleConfigType == EConfigType.CUSTOM_OUTBOUND
                 if (ProfileReplacement.shouldRejectSubscriptionShrink(
                         oldCount = oldCount,
                         newCount = newCount,
