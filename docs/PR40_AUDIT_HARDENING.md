@@ -98,3 +98,10 @@ Still outstanding: instrumentation tests with real MMKV multi-process access, Ke
 - Hysteria2 and proxy-chain migrations now update orphaned profile payloads directly under the profile-index lock; they no longer skip them merely because the former subscription record is gone.
 - Legacy migration distinguishes an already-absent profile payload from a present but unreadable payload. The former is skipped; the latter keeps migration pending.
 - A failed per-subscription migration result or failed completion-marker write keeps the global migration pending for retry.
+
+
+- Restore cleanup now writes an `_APPLIED` marker only after the data/index/selection mutation is complete. A retry that finds this marker performs marker cleanup only and never overwrites the pre-restore reverse snapshot.
+- Legacy index migration publishes only when the per-subscription index key is absent. An existing empty index is preserved as an intentional user state.
+- Subscription deletion keeps the empty index key until cross-subscription group references have been inspected, then removes it; this avoids turning cleanup into an unconditional fail-closed orphan leak.
+- Creating the first subscription initializes `SUB_IDS` from existing subscription records when the index key is absent. Corrupt existing `SUB_IDS` fails closed, and newly-created records are rolled back if index publication fails.
+- Profile migration now includes orphaned indexes and directly migrates orphaned profile payloads under the shared lock. Missing legacy payloads are skipped; present-but-unreadable payloads keep migration pending.
