@@ -125,7 +125,7 @@ object MmkvManager {
                 return@withProfileIndexLock false
             }
 
-            val restoreMarkerKey = "$KEY_SUBSCRIPTION_RESTORE_PREFIX$normalizedId"
+            val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val pendingRestore = mainStorage.decodeString(restoreMarkerKey)
             val snapshot = if (pendingRestore != null) {
                 val parts = pendingRestore.split(':')
@@ -292,6 +292,10 @@ object MmkvManager {
 
     private fun serverListKey(subscriptionId: String): String {
         return "$KEY_SUB_SERVER_PREFIX${getSubscriptionId(subscriptionId)}"
+    }
+
+    private fun snapshotRestoreMarkerKey(subscriptionId: String): String {
+        return "$KEY_SUBSCRIPTION_RESTORE_PREFIX${getSubscriptionId(subscriptionId)}"
     }
 
     /**
@@ -770,6 +774,7 @@ object MmkvManager {
         decodeSubscriptions().forEach { subscription ->
             runCatching { subscriptionSnapshotRepository.delete(subscription.guid) }
                 .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(subscription.guid))
         }
         val count = profileFullStorage.allKeys()?.count() ?: 0
         profileFullStorage.clearAll()
@@ -950,6 +955,7 @@ object MmkvManager {
             // Delete the encrypted backup only after the subscription removal has committed.
             runCatching { subscriptionSnapshotRepository.delete(subid) }
                 .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(subid))
         }
     }
 
