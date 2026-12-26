@@ -332,7 +332,7 @@ object AngConfigManager {
             parsed.rawConfig?.let { raw -> rawConfigs[key] = raw }
         }
 
-        MmkvManager.saveServerProfiles(
+        return MmkvManager.saveServerProfiles(
             profiles = keyToProfile,
             rawConfigs = rawConfigs,
             subscriptionId = subid,
