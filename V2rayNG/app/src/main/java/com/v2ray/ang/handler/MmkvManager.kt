@@ -1254,8 +1254,6 @@ object MmkvManager {
 
             encodeSettings("user_deleted_sub_$normalizedId", true)
             subStorage.remove(normalizedId)
-            // The subscription is no longer published; remove its empty index key as well.
-            mainStorage.remove(serverIndexKey)
             val selectedServer = getSelectServer()
             val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
             if (selectedServer != null && selectedServer in serverList &&
@@ -1284,6 +1282,10 @@ object MmkvManager {
                 protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
+            // Keep the now-empty index visible until group-reference analysis has completed.
+            // Removing it earlier makes decodeServersReferencedByOtherGroups fail closed and
+            // would retain every payload as an orphan.
+            mainStorage.remove(serverIndexKey)
 
             // Delete the encrypted backup only after the subscription removal has committed.
             runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
