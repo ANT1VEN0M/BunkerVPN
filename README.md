@@ -157,14 +157,14 @@
 ---
 
 - 🚀 **OnPulse (Android v0.6.6):** [отдельный VPN-клиент на Xray](https://github.com/ANT1VEN0M/OnPulse) — [скачать APK](https://github.com/ANT1VEN0M/OnPulse/releases/download/v0.6.6/OnPulse.apk).
-## 📡 Сетевой монитор: Bunker URL Test (v1.1.10 Universal)
+## 📡 Сетевой монитор: Bunker URL Test (v1.1.11 Universal)
 
 Автономный Live Network Monitor доступности интернет-сервисов и блокировок ТСПУ для Android:
 * 👉 **[Репозиторий Bunker-Url-Test](https://github.com/ANT1VEN0M/Bunker-Url-Test)**
 * 📐 **Edge-to-Edge UI:** нативная обработка WindowInsets под статус-бар и вырезы экрана.
 * ⚡ **Параллельная асинхронная проверка coroutines:** мгновенный опрос встроенных сервисов (Google, Telegram, Instagram, YouTube, Cloudflare, Gstatic, Firefox) за 1–2 секунды без зависаний.
 * 🔐 **Постоянный релизный ключ:** универсальный APK с подписью V1+V2 (до 2054 года) для бесшовных обновлений поверх любых версий.
-* 📥 **Скачать APK (v1.1.10):** [Bunker-Url-Test-v1.1.10-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.10/Bunker-Url-Test-v1.1.10-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.10)
+* 📥 **Скачать APK (v1.1.11):** [Bunker-Url-Test-v1.1.11-universal.apk](https://ghfast.top/https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/download/v1.1.11/Bunker-Url-Test-v1.1.11-universal.apk) *(Зеркало РФ)* | [GitHub Релиз](https://github.com/ANT1VEN0M/Bunker-Url-Test/releases/tag/v1.1.11)
 
 ---
 
