@@ -3,6 +3,7 @@ package com.v2ray.ang.util
 import android.util.Log
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.handler.MmkvManager
+import java.net.URI
 import java.util.Locale
 
 object LogUtil {
@@ -50,6 +51,23 @@ object LogUtil {
 
     private fun isEnabled(priority: Int): Boolean {
         return priority >= minPriority()
+    }
+
+    /**
+     * Returns only the scheme, host and explicit port of a URL for diagnostic logs.
+     * User info, path, query, and fragment are never included.
+     */
+    fun redactUrl(rawUrl: String?): String {
+        if (rawUrl.isNullOrBlank()) return "<empty>"
+        return try {
+            val uri = URI(rawUrl.trim())
+            val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: return "[redacted-url]"
+            val host = uri.host?.takeIf { it.isNotBlank() } ?: return "$scheme://[redacted-host]"
+            val port = if (uri.port >= 0) ":${uri.port}" else ""
+            "$scheme://$host$port"
+        } catch (_: Exception) {
+            "[redacted-url]"
+        }
     }
 
     private fun log(priority: Int, tag: String, message: String, throwable: Throwable? = null) {

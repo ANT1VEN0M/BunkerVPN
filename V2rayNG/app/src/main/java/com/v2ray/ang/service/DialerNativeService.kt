@@ -144,7 +144,7 @@ class DialerNativeService : IDialerService {
                 return@launch
             }
             controlUrl = resolvedControlUrl
-            debug("BrowserDialer: started dialerAddr=$dialerAddr controlUrl=$resolvedControlUrl idleGate=${controlSocketState.get()}")
+            debug("BrowserDialer: started dialerAddr=$dialerAddr controlUrl=${LogUtil.redactUrl(resolvedControlUrl)} idleGate=${controlSocketState.get()}")
             maintainControlSocketPool()
             while (isActive && running.get()) {
                 maintainControlSocketPool()
@@ -159,7 +159,7 @@ class DialerNativeService : IDialerService {
         loopJob = null
         serviceJob.cancel()
 
-        debug("BrowserDialer: stopping ${poolState()} controlUrl=$controlUrl")
+        debug("BrowserDialer: stopping ${poolState()} controlUrl=${LogUtil.redactUrl(controlUrl)}")
 
         controlSockets.toTypedArray().forEach { socket ->
             runCatching { socket.close(1000, "stopped") }
@@ -197,7 +197,7 @@ class DialerNativeService : IDialerService {
         return runCatching {
             val socket = localClient.newWebSocket(request, ControlSocketListener(url))
             controlSockets.add(socket)
-            debug("BrowserDialer: opening control socket url=$url ${poolState()}")
+            debug("BrowserDialer: opening control socket url=${LogUtil.redactUrl(url)} ${poolState()}")
             true
         }.getOrElse {
             controlSocketState.set(CONTROL_SOCKET_IDLE)
@@ -285,14 +285,14 @@ class DialerNativeService : IDialerService {
         private var textHandler: ((String) -> Unit)? = null
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            debug("BrowserDialer: control socket opened socketId=$socketId url=$controlUrl ${poolState()}")
+            debug("BrowserDialer: control socket opened socketId=$socketId url=${LogUtil.redactUrl(controlUrl)} ${poolState()}")
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (taskAccepted.compareAndSet(false, true)) {
                 controlSocketState.set(CONTROL_SOCKET_IDLE)
                 debug(
-                    "BrowserDialer: control socket accepted task socketId=$socketId url=$controlUrl textSize=${text.length} ${poolState()}"
+                    "BrowserDialer: control socket accepted task socketId=$socketId url=${LogUtil.redactUrl(controlUrl)} textSize=${text.length} ${poolState()}"
                 )
                 tryOpenNextControlSocket()
                 handleTask(webSocket, BrowserDialerTask.parse(text))
@@ -365,7 +365,7 @@ class DialerNativeService : IDialerService {
             val duration =
                 if (started > 0L) (System.currentTimeMillis() - started).coerceAtLeast(0L) else -1L
             debug(
-                "BrowserDialer: cleanup socketId=$socketId url=$controlUrl task=$taskKind taskAccepted=${taskAccepted.get()} removed=$removed durationMs=$duration ${poolState()}"
+                "BrowserDialer: cleanup socketId=$socketId url=${LogUtil.redactUrl(controlUrl)} task=$taskKind taskAccepted=${taskAccepted.get()} removed=$removed durationMs=$duration ${poolState()}"
             )
             binaryHandler = null
             textHandler = null
@@ -412,7 +412,7 @@ class DialerNativeService : IDialerService {
                 failAndClose(controlSocket, 1011, "client unavailable")
                 return
             }
-            debug("BrowserDialer: handling WS task socketId=$socketId url=${task.url} protocols=${task.extra.protocols.size}")
+            debug("BrowserDialer: handling WS task socketId=$socketId url=${LogUtil.redactUrl(task.url)} protocols=${task.extra.protocols.size}")
             val requestBuilder = Request.Builder().url(task.url)
             if (task.extra.protocols.isNotEmpty()) {
                 requestBuilder.header(
@@ -521,7 +521,7 @@ class DialerNativeService : IDialerService {
                 failAndClose(controlSocket, 1011, "client unavailable")
                 return
             }
-            debug("BrowserDialer: handling streaming GET task socketId=$socketId url=${task.url}")
+            debug("BrowserDialer: handling streaming GET task socketId=$socketId url=${LogUtil.redactUrl(task.url)}")
             val request = buildRequest(task, null)
 
             try {
@@ -590,7 +590,7 @@ class DialerNativeService : IDialerService {
                 failAndClose(controlSocket, 1011, "client unavailable")
                 return
             }
-            debug("BrowserDialer: handling unary task socketId=$socketId method=${task.method} url=${task.url}")
+            debug("BrowserDialer: handling unary task socketId=$socketId method=${task.method} url=${LogUtil.redactUrl(task.url)}")
 
             try {
                 controlSocket.send("ok")
@@ -609,7 +609,7 @@ class DialerNativeService : IDialerService {
                 if (done.compareAndSet(false, true)) {
                     binaryHandler = null
                     textHandler = null
-                    debug("BrowserDialer: unary task timed out waiting for payload socketId=$socketId method=${task.method} url=${task.url}")
+                    debug("BrowserDialer: unary task timed out waiting for payload socketId=$socketId method=${task.method} url=${LogUtil.redactUrl(task.url)}")
                     failAndClose(controlSocket, 1000, "unary payload timeout")
                 }
             }

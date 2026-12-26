@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.TaskerAuth
 import com.v2ray.ang.ui.base.BaseComponentActivity
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.NavigationBarsBottomPadding
@@ -102,6 +103,12 @@ class TaskerActivity : BaseComponentActivity() {
         val extraBundle = Bundle()
         extraBundle.putBoolean(AppConfig.TASKER_EXTRA_BUNDLE_SWITCH, switchState.value)
         extraBundle.putString(AppConfig.TASKER_EXTRA_BUNDLE_GUID, items[position].guid)
+        if (TaskerAuth.isTrustedTaskerPackage(callingPackage)) {
+            extraBundle.putString(
+                AppConfig.TASKER_EXTRA_BUNDLE_TOKEN,
+                MmkvManager.getOrCreateTaskerToken()
+            )
+        }
         val intent = Intent()
 
         val blurb = getString(

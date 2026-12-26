@@ -420,6 +420,10 @@
 
     <string name="import_subscription_success">匯入訂閱成功</string>
     <string name="import_subscription_failure">匯入訂閱失敗</string>
+    <string name="external_import_title">匯入設定</string>
+    <string name="external_import_message">要匯入分享的設定或訂閱嗎？其內容將不會顯示。</string>
+    <string name="external_import_importing">正在匯入…</string>
+    <string name="external_import_invalid">匯入連結已被拒絕</string>
     <string name="title_fragment_settings">Fragment 設定</string>
     <string name="title_pref_fragment_packets">要分割的封包</string>
     <string name="title_pref_fragment_length">分段長度（最小值-最大值）</string>

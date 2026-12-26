@@ -422,6 +422,10 @@
 
     <string name="import_subscription_success">اشتراک وا مووفقیت و من ٱوورده وابی</string>
     <string name="import_subscription_failure">و من ٱووردن اشتراک مووفق نبی</string>
+    <string name="external_import_title">و من ٱووردن کانفیگ</string>
+    <string name="external_import_message">کانفیگ یا اشتراکی که فرستاده وابی و من ٱوورده وابی؟ محتواش نشوون داده نبی.</string>
+    <string name="external_import_importing">و من ٱووردن…</string>
+    <string name="external_import_invalid">لینک و من ٱووردن رد وابی</string>
     <string name="title_fragment_settings">سامووا فرگمنت (Fragment)</string>
     <string name="title_pref_fragment_packets">کتنا فرگمنت</string>
     <string name="title_pref_fragment_length">تۊل کتنا فرگمنت (هدقل-هدکسر)</string>

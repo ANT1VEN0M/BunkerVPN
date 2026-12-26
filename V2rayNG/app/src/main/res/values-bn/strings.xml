@@ -422,6 +422,10 @@
 
     <string name="import_subscription_success">সাবস্ক্রিপশন সফলভাবে আমদানি করা হয়েছে</string>
     <string name="import_subscription_failure">সাবস্ক্রিপশন আমদানি ব্যর্থ</string>
+    <string name="external_import_title">কনফিগারেশন আমদানি করুন</string>
+    <string name="external_import_message">শেয়ার করা কনফিগারেশন বা সাবস্ক্রিপশন আমদানি করবেন? এর বিষয়বস্তু দেখানো হবে না।</string>
+    <string name="external_import_importing">আমদানি হচ্ছে…</string>
+    <string name="external_import_invalid">আমদানি লিংক প্রত্যাখ্যাত</string>
     <string name="title_fragment_settings">প্যাকেট বিভাজন সেটিংস (Fragment)</string>
     <string name="title_pref_fragment_packets">ফ্র্যাগমেন্ট প্যাকেটস</string>
     <string name="title_pref_fragment_length">ফ্র্যাগমেন্ট দৈর্ঘ্য (ন্যূনতম-সর্বাধিক)</string>
