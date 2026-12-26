@@ -343,11 +343,12 @@ class ProfileReplacementTest {
     }
 
     @Test
-    fun `legacy migration publishes only to a known empty index`() {
-        assertEquals(true, ProfileReplacement.shouldPublishLegacyServerIndex(emptyList(), false))
-        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(listOf("user-edited"), false))
-        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(emptyList(), true))
-        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(null, false))
+    fun `legacy migration publishes only when the index key is absent`() {
+        assertEquals(true, ProfileReplacement.shouldPublishLegacyServerIndex(false, emptyList(), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, emptyList(), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, listOf("user-edited"), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(false, emptyList(), true))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, null, false))
     }
 
     @Test
