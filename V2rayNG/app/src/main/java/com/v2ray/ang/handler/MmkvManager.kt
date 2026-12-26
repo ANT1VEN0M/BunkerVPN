@@ -367,12 +367,11 @@ object MmkvManager {
             if (pinnedSnapshot != null) {
                 pinnedSlot = slot
             } else {
-                // A malformed marker or expired/corrupt pinned generation must not freeze
-                // capture forever. Release it and protect the newest remaining valid slot,
-                // allowing the other slot to receive a fresh snapshot.
-                Log.w(TAG, "Releasing stale snapshot restore marker before capture")
-                mainStorage.remove(markerKey)
-                pinnedSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
+                // A restore marker represents an interrupted recovery transaction. If its
+                // exact generation is unavailable, do not release it or guess another slot:
+                // that slot may contain the reverse snapshot from before the restore.
+                Log.e(TAG, "Pinned snapshot is unavailable; refusing to capture over recovery state")
+                return false
             }
         }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
@@ -797,8 +796,17 @@ object MmkvManager {
             }
             if (protectSubscriptionShrink && !append && replacedServers.isNotEmpty()) {
                 if (!saveSubscriptionSnapshot(subscriptionId, replacedServers)) {
-                    // The shrink guard remains active even when the optional backup cannot be stored.
-                    // A snapshot size/key/storage issue must not permanently block subscription updates.
+                    // A pending restore marker means the current state may be between recovery
+                    // phases. Do not replace it when the exact recovery snapshot cannot be secured.
+                    if (ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(
+                            hasPendingRestoreMarker = mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId)),
+                        )
+                    ) {
+                        Log.e(TAG, "Rejected subscription replacement while snapshot recovery is unresolved")
+                        return@withProfileIndexLock false
+                    }
+                    // Without pending recovery, optional backup failure does not disable the
+                    // independent subscription shrink guard.
                     Log.w(TAG, "Last-good snapshot was not saved; continuing with subscription shrink protection")
                 }
             }
