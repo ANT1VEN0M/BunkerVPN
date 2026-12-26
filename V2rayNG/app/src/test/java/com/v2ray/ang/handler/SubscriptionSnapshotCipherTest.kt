@@ -163,6 +163,28 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository keeps the previous verified slot when a new write fails verification`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        var writes = 0
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                writes++
+                backing[key] = if (writes == 2) byteArrayOf(1, 2, 3) else value.copyOf()
+                return true
+            }
+            override fun remove(key: String) { backing.remove(key) }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "last-good")))
+        assertTrue(!repository.save(sampleSnapshot(createdAt = 20L, remark = "unverified")))
+        assertEquals(1L, repository.loadLatest("sub-1")?.generation)
+        assertTrue(repository.loadLatest("sub-1")?.profiles?.first()?.profileJson?.contains("last-good") == true)
+        assertEquals(1, backing.size)
+    }
+
+    @Test
     fun `repository falls back to the remaining valid slot after corruption`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {
