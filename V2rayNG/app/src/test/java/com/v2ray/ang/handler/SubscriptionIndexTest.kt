@@ -1,9 +1,7 @@
 package com.v2ray.ang.handler
 
-import android.util.Log
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.mockito.Mockito.mockStatic
 
 class SubscriptionIndexTest {
     @Test
@@ -35,8 +33,6 @@ class SubscriptionIndexTest {
 
     @Test
     fun malformedIndexKeepsTheExistingEmptyFallback() {
-        mockStatic(Log::class.java).use {
-            assertEquals(emptyList<String>(), SubscriptionIndexCodec.decode("{"))
-        }
+        assertEquals(emptyList<String>(), SubscriptionIndexCodec.decode("{"))
     }
 }
