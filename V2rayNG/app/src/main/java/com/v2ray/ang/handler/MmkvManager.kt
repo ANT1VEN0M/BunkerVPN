@@ -1273,8 +1273,14 @@ object MmkvManager {
      */
     fun encodeSubsList(subsList: MutableList<String>) {
         withProfileIndexLock {
+            // Callers may hold a stale UI/background snapshot of the subscription order.
+            // Never let that stale list republish an ID removed by another process.
+            val existingIds = subsList
+                .map(::getSubscriptionId)
+                .distinct()
+                .filter { subStorage.containsKey(it) }
             requireStorageWrite(
-                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(existingIds)),
                 "Failed to save subscription index",
             )
         }
