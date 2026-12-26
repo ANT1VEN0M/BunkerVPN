@@ -325,6 +325,7 @@ object MmkvManager {
             val pinnedSnapshot = if (
                 parts?.size == 2 &&
                 generation != null &&
+                slot != null &&
                 slot in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
             ) {
                 subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation)
