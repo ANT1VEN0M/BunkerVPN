@@ -351,8 +351,15 @@ object MmkvManager {
         } else {
             emptyList()
         }
-        val otherIds = subscriptionIds.toMutableSet()
-        otherIds.add(DEFAULT_SUBSCRIPTION_ID)
+        // Include orphaned SUB_SERVERS_* indexes as well as IDs listed in SUB_IDS.
+        // An orphaned index can still own a shared payload and must prevent its deletion.
+        val allKeys = mainStorage.allKeys() ?: return null
+        val indexedIds = allKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        val otherIds = (subscriptionIds + indexedIds + DEFAULT_SUBSCRIPTION_ID)
+            .toMutableSet()
         otherIds.remove(getSubscriptionId(subscriptionId))
 
         val servers = mutableSetOf<String>()
