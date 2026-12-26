@@ -27,9 +27,10 @@ internal object ProfileReplacement {
      * completion marker exists. A non-empty or unreadable index is never overwritten.
      */
     fun shouldPublishLegacyServerIndex(
+        indexExists: Boolean,
         existingIndex: List<String>?,
         migrationCompleted: Boolean,
-    ): Boolean = !migrationCompleted && existingIndex != null && existingIndex.isEmpty()
+    ): Boolean = !migrationCompleted && !indexExists && existingIndex != null && existingIndex.isEmpty()
 
     /**
      * Finds the profile that should become selected after publishing a replacement batch.
