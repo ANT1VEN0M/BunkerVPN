@@ -99,6 +99,112 @@ object MmkvManager {
         }
     }
 
+    fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock null
+            }
+            val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
+                ?: return@withProfileIndexLock null
+            SubscriptionSnapshotPreview(
+                createdAtMillis = snapshot.createdAtMillis,
+                profileCount = snapshot.serverGuids.size,
+            )
+        }
+
+    /**
+     * Manually restores the newest verified snapshot. The current state is first saved as
+     * the other slot so the user can reverse the operation by invoking restore again.
+     */
+    fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+
+            val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
+                ?: return@withProfileIndexLock false
+            if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
+
+            val indexKey = serverListKey(normalizedId)
+            val currentServers = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            ) ?: return@withProfileIndexLock false
+
+            // Preserve the state being replaced in the second slot before changing any payload.
+            if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
+                Log.w(TAG, "Snapshot restore cancelled because the current state could not be secured")
+                return@withProfileIndexLock false
+            }
+
+            val decodedProfiles = linkedMapOf<String, ProfileItem>()
+            for (entry in snapshot.profiles) {
+                val profile = JsonUtil.fromJsonSafe(entry.profileJson, ProfileItem::class.java)
+                    ?: return@withProfileIndexLock false
+                if (profile.subscriptionId.isNotBlank() && profile.subscriptionId != normalizedId) {
+                    Log.w(TAG, "Snapshot restore rejected a profile assigned to another subscription")
+                    return@withProfileIndexLock false
+                }
+                decodedProfiles[entry.guid] = profile
+            }
+            if (decodedProfiles.keys.toList() != snapshot.serverGuids) return@withProfileIndexLock false
+
+            // Write all payloads before publishing the restored index.
+            for (entry in snapshot.profiles) {
+                requireStorageWrite(
+                    profileFullStorage.encode(entry.guid, entry.profileJson),
+                    "Failed to restore profile payload",
+                )
+                if (entry.rawConfig == null) {
+                    serverRawStorage.remove(entry.guid)
+                } else {
+                    requireStorageWrite(
+                        serverRawStorage.encode(entry.guid, entry.rawConfig),
+                        "Failed to restore raw profile payload",
+                    )
+                }
+                if (entry.affiliationJson == null) {
+                    serverAffStorage.remove(entry.guid)
+                } else {
+                    requireStorageWrite(
+                        serverAffStorage.encode(entry.guid, entry.affiliationJson),
+                        "Failed to restore profile affiliation",
+                    )
+                }
+            }
+
+            requireStorageWrite(
+                persistServerList(snapshot.serverGuids, normalizedId),
+                "Failed to publish restored subscription index",
+            )
+
+            val previousSelection = getSelectServer()
+            if (snapshot.selectedGuid != null) {
+                requireStorageWrite(
+                    mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
+                    "Failed to restore selected profile",
+                )
+            } else if (previousSelection != null && previousSelection in currentServers) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+
+            val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            val removablePayloads = ProfileReplacement.findRemovablePayloads(
+                replacedServers = currentServers,
+                replacementServers = snapshot.serverGuids.toSet(),
+                protectedServer = snapshot.selectedGuid,
+                serversReferencedByOtherGroups = referencedByOtherGroups,
+            )
+            removeProfilePayloads(removablePayloads)
+            true
+        }
+    }.onFailure { error ->
+        Log.e(TAG, "Failed to restore last-good subscription snapshot", error)
+    }.getOrDefault(false)
+
     private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
         val normalizedId = getSubscriptionId(subscriptionId)
         // The default bucket contains manually managed profiles, not a removable subscription.
