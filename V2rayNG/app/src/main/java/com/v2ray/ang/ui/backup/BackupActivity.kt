@@ -45,8 +45,10 @@ import com.v2ray.ang.ui.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.compose.SelectListDialog
 import com.v2ray.ang.ui.compose.SettingsMenuItem
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -79,7 +81,12 @@ class BackupActivity : HelperBaseComponentActivity() {
                         }
 
                         is BackupViewModel.BackupViewModelEvent.RestoreSuccess -> {
-                            SettingsManager.initApp(this@BackupActivity)
+                            withContext(Dispatchers.IO) {
+                                runCatching { SettingsManager.initApp(this@BackupActivity) }
+                                    .onFailure {
+                                        LogUtil.e(AppConfig.TAG, "Post-restore initialization failed; it will be retried on next app start", it)
+                                    }
+                            }
                         }
 
                         else -> {}
