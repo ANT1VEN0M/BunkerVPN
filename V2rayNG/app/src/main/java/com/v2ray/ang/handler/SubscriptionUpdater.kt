@@ -103,7 +103,12 @@ object SubscriptionUpdater {
         subId: String,
         existingWorkPolicy: ExistingPeriodicWorkPolicy
     ) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId) ?: run {
+            // A stale sync request must also remove any periodic work left behind by a
+            // subscription that was deleted in another process.
+            cancelOne(context, subId)
+            return
+        }
         val rw = RemoteWorkManager.getInstance(context)
         if (!subItem.autoUpdate) {
             cancelOne(context, subId)
@@ -181,7 +186,8 @@ object SubscriptionUpdater {
             }
 
             if (!updateLastUpdatedAndReschedule(applicationContext, subId)) {
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: skipped stale worker for removed subscription $subId")
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: cancelling stale worker for removed subscription $subId")
+                cancelOne(applicationContext, subId)
                 return Result.success()
             }
 

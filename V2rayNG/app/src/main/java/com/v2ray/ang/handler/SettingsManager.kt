@@ -578,7 +578,8 @@ object SettingsManager {
             }
             profile.pinnedCA256 = profile.pinSHA256
             profile.pinSHA256 = null
-            MmkvManager.encodeServerConfig(guid, profile)
+            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
+                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid", it) }
         }
 
         MmkvManager.encodeSettings(migrationKey, true)
@@ -651,7 +652,8 @@ object SettingsManager {
 
         // Update each subscription's serverList (including default subscription)
         subscriptionServerMap.forEach { (subId, serverGuids) ->
-            MmkvManager.encodeServerList(serverGuids, subId)
+            runCatching { MmkvManager.encodeServerList(serverGuids, subId) }
+                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping legacy index migration for missing subscription $subId", it) }
         }
 
 
