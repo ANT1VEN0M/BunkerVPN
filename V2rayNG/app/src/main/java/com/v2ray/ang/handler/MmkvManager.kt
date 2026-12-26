@@ -150,7 +150,9 @@ object MmkvManager {
     fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
-            if (!subStorage.containsKey(normalizedId)) {
+            // The default bucket also owns manually managed profiles; it is never eligible
+            // for subscription snapshot restore, even if a default subscription record exists.
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
 
