@@ -873,21 +873,28 @@ object MmkvManager {
      */
     fun removeSubscription(subid: String) {
         withProfileIndexLock {
-        runCatching { subscriptionSnapshotRepository.delete(subid) }
-            .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
-        encodeSettings("user_deleted_sub_$subid", true)
-        subStorage.remove(subid)
-        val subsList = decodeSubsList()
-        subsList.remove(subid)
-        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
+            encodeSettings("user_deleted_sub_$subid", true)
+            subStorage.remove(subid)
+            val subsList = decodeSubsList()
+            subsList.remove(subid)
+            requireStorageWrite(
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                "Failed to remove subscription index entry",
+            )
 
-        val serverList = decodeServerList(subid)
-        val selectedServer = getSelectServer()
-        if (selectedServer != null && selectedServer in serverList) {
-            mainStorage.remove(KEY_SELECTED_SERVER)
-        }
-        removeProfilePayloads(serverList)
-        persistServerList(emptyList(), subid)
+            val serverList = decodeServerList(subid)
+            val selectedServer = getSelectServer()
+            if (selectedServer != null && selectedServer in serverList) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+            removeProfilePayloads(serverList)
+            requireStorageWrite(
+                persistServerList(emptyList(), subid),
+                "Failed to clear removed subscription server index",
+            )
+            // Delete the encrypted backup only after the subscription removal has committed.
+            runCatching { subscriptionSnapshotRepository.delete(subid) }
+                .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
         }
     }
 
