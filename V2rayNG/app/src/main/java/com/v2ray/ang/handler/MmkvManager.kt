@@ -84,7 +84,7 @@ object MmkvManager {
     private val subscriptionSnapshotRepository by lazy {
         SubscriptionSnapshotRepository(
             store = MmkvSnapshotBlobStore(subscriptionSnapshotStorage),
-            cipher = SubscriptionSnapshotCipher(AndroidKeystoreSnapshotKeyProvider()),
+            cipher = SubscriptionSnapshotCipher(AndroidKeystoreSnapshotKeyProvider(subscriptionSnapshotStorage)),
         )
     }
 
