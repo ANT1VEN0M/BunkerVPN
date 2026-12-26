@@ -605,6 +605,25 @@ object MmkvManager {
     fun hasServerConfigRecord(guid: String): Boolean =
         guid.isNotBlank() && profileFullStorage.containsKey(guid)
 
+    /**
+     * Performs a profile read-modify-write under the cross-process profile lock. Startup
+     * migrations run in several Android processes, so decoding and encoding in separate
+     * calls can otherwise overwrite each other's field updates.
+     */
+    fun updateServerConfigIfPresent(guid: String, transform: (ProfileItem) -> Unit): Boolean =
+        withProfileIndexLock {
+            if (guid.isBlank()) return@withProfileIndexLock false
+            val raw = profileFullStorage.decodeString(guid) ?: return@withProfileIndexLock false
+            val profile = JsonUtil.fromJsonSafe(raw, ProfileItem::class.java)
+                ?: throw ProfileStorageException("Cannot update unreadable profile $guid")
+            transform(profile)
+            requireStorageWrite(
+                profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
+                "Failed to update profile $guid",
+            )
+            true
+        }
+
 
 
     /**
