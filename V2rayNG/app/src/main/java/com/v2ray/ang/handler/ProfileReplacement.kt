@@ -23,8 +23,8 @@ internal object ProfileReplacement {
     }
 
     /**
-     * Legacy migration may publish only when the index is known to be empty and no per-sub
-     * completion marker exists. A non-empty or unreadable index is never overwritten.
+     * Legacy migration may publish only when the index key is absent and no per-sub
+     * completion marker exists. Even an existing empty index is treated as intentional.
      */
     fun shouldPublishLegacyServerIndex(
         indexExists: Boolean,
