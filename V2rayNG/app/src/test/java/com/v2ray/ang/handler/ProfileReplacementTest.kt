@@ -125,6 +125,17 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `snapshot restore leaves selection unchanged when other subscription ownership is unknown`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "possibly-foreign-server",
+                serversInOtherSubscriptions = null,
+            ),
+        )
+    }
+
+    @Test
     fun `snapshot restore may restore selection when none is currently selected`() {
         assertEquals(
             true,
