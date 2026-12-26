@@ -18,7 +18,7 @@ internal data class SubscriptionSnapshot(
     fun validate(expectedSubscriptionId: String): Boolean {
         if (schemaVersion != CURRENT_SCHEMA_VERSION) return false
         if (subscriptionId.isBlank() || subscriptionId != expectedSubscriptionId) return false
-        if (createdAtMillis <= 0L || generation <= 0L || serverGuids.size != profiles.size) return false
+        if (createdAtMillis <= 0L || generation <= 0L || serverGuids.isEmpty() || serverGuids.size != profiles.size) return false
         if (serverGuids.any(String::isBlank) || serverGuids.distinct().size != serverGuids.size) return false
         if (profiles.map { it.guid } != serverGuids) return false
         if (profiles.any { it.guid.isBlank() || it.profileJson.isBlank() }) return false
@@ -45,4 +45,9 @@ internal data class SubscriptionSnapshotProfile(
     val profileJson: String,
     val rawConfig: String?,
     val affiliationJson: String?,
+)
+
+internal data class SubscriptionSnapshotPreview(
+    val createdAtMillis: Long,
+    val profileCount: Int,
 )
