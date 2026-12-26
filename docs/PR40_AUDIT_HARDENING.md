@@ -64,6 +64,9 @@ The dependent follow-up branch `fix/pr41-audit-followup` adds:
   when persistence fails.
 - Cancellation of periodic work when a subscription no longer exists.
 
+
+- Snapshot restore now rejects shared profile GUIDs, and fails closed when other-subscription ownership cannot be read, preventing a restore from overwriting payloads referenced by another subscription.
+
 Native MMKV multi-process/crash integration coverage remains open; these changes do not
 claim to prove those behaviors. Legacy cleanup now also detects encrypted snapshot blobs
 for known legacy subscription IDs, including unreadable blobs, so they can be included in
