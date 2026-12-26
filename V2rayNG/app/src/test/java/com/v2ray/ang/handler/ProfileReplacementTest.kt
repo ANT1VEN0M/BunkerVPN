@@ -215,6 +215,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `allows a successfully parsed single custom config to replace a large feed`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 1,
+                protectSubscriptionShrink = true,
+                isSingleCustomConfig = true,
+            ),
+        )
+    }
+
+    @Test
     fun `rejects a group-only replacement after a large subscription`() {
         assertEquals(
             true,
