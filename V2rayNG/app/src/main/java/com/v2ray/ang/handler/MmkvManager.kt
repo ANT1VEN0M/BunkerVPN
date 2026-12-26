@@ -609,6 +609,39 @@ object MmkvManager {
         return allServers.toMutableList()
     }
 
+    /**
+     * Strict migration-only enumeration. Unlike the UI convenience reader, this fails closed
+     * on unreadable subscription/index storage so a migration cannot mark itself complete after
+     * silently skipping an orphaned or corrupt server index.
+     */
+    fun decodeAllServerListForMigration(): MutableList<String> = withProfileIndexLock {
+        val allKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate server indexes for migration")
+        val listedIds = if (mainStorage.containsKey(KEY_SUB_IDS)) {
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot migrate with an unreadable subscription index")
+        } else {
+            emptyList()
+        }
+        val indexedIds = allKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        val allServers = linkedSetOf<String>()
+        (listedIds + indexedIds + DEFAULT_SUBSCRIPTION_ID).distinct().forEach { subscriptionId ->
+            val key = serverListKey(subscriptionId)
+            if (!mainStorage.containsKey(key)) return@forEach
+            val serverIds = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(key),
+            ) ?: throw ProfileStorageException("Cannot migrate with an unreadable server index for $subscriptionId")
+            allServers.addAll(serverIds)
+        }
+        allServers.toMutableList()
+    }
+
 
     /**
      * Decodes the server configuration.
