@@ -575,7 +575,7 @@ object SettingsManager {
             return
         }
 
-        val serverList = decodeAllServerList()
+        val serverList = MmkvManager.decodeAllServerListForMigration()
         var writeFailed = false
 
         for (guid in serverList) {
@@ -622,7 +622,7 @@ object SettingsManager {
             return
         }
 
-        val serverList = decodeAllServerList()
+        val serverList = MmkvManager.decodeAllServerListForMigration()
         var writeFailed = false
 
         for (guid in serverList) {
