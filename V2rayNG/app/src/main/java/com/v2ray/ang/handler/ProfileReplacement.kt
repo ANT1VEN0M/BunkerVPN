@@ -102,8 +102,9 @@ internal object ProfileReplacement {
         oldCount: Int,
         newCount: Int,
         protectSubscriptionShrink: Boolean,
+        isSingleCustomConfig: Boolean = false,
     ): Boolean {
-        if (!protectSubscriptionShrink || oldCount < 10) return false
+        if (!protectSubscriptionShrink || oldCount < 10 || isSingleCustomConfig) return false
         val minimumExpected = maxOf(3, (oldCount * 35 + 99) / 100)
         return newCount < minimumExpected
     }
