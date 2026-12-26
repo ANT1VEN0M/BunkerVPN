@@ -166,6 +166,66 @@ class ProfileReplacementTest {
         assertEquals(listOf("hand-made", "hand-made-chain"), result)
     }
 
+    @Test
+    fun `rejects a suspicious drop from one hundred profiles to five`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 5,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `allows a replacement at the thirty five percent threshold`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 35,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not apply shrink protection to manual imports`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 5,
+                protectSubscriptionShrink = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not block small subscriptions`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 9,
+                newCount = 1,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not treat empty parse results as shrink decisions`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 0,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
     private fun group(type: EConfigType, remarks: String) = ProfileItem.create(type).apply {
         this.remarks = remarks
     }
