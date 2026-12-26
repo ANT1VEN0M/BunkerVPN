@@ -129,15 +129,22 @@ object MmkvManager {
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
             val indexKey = serverListKey(normalizedId)
-            val currentServers = ProfileReplacement.decodeExistingServerIndex(
+            val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
                 indexExists = mainStorage.containsKey(indexKey),
                 rawJson = mainStorage.decodeString(indexKey),
-            ) ?: return@withProfileIndexLock false
+            )
+            // A damaged current index must not make the last-good snapshot unusable.
+            // If it cannot be decoded, restore the verified snapshot but leave unknown payloads
+            // untouched because their ownership cannot be established safely.
+            val currentServers = decodedCurrentServers.orEmpty()
+            if (decodedCurrentServers == null) {
+                Log.w(TAG, "Current subscription index is unreadable; restoring snapshot without pruning unknown payloads")
+            }
 
-            // Preserve the state being replaced in the second slot before changing any payload.
+            // Preserve a readable current state when possible. A failed best-effort capture
+            // must not prevent the user from restoring the already verified last-good snapshot.
             if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
-                Log.w(TAG, "Snapshot restore cancelled because the current state could not be secured")
-                return@withProfileIndexLock false
+                Log.w(TAG, "Current state could not be secured before snapshot restore; proceeding with the verified snapshot")
             }
 
             val decodedProfiles = linkedMapOf<String, ProfileItem>()
@@ -182,13 +189,15 @@ object MmkvManager {
             )
 
             val previousSelection = getSelectServer()
-            if (snapshot.selectedGuid != null) {
-                requireStorageWrite(
-                    mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
-                    "Failed to restore selected profile",
-                )
-            } else if (previousSelection != null && previousSelection in currentServers) {
-                mainStorage.remove(KEY_SELECTED_SERVER)
+            if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, currentServers)) {
+                if (snapshot.selectedGuid != null) {
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
+                        "Failed to restore selected profile",
+                    )
+                } else {
+                    mainStorage.remove(KEY_SELECTED_SERVER)
+                }
             }
 
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
