@@ -159,16 +159,13 @@ object MmkvManager {
                 mainStorage.remove(restoreMarkerKey)
                 pendingRestore = null
             }
+            var newRestoreMarker: String? = null
             if (snapshot == null) {
                 snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
                 val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
                     ?: return@withProfileIndexLock false
-                val marker = "$latestSlot:${snapshot.generation}"
-                requireStorageWrite(
-                    mainStorage.encode(restoreMarkerKey, marker),
-                    "Failed to persist snapshot restore marker",
-                )
+                newRestoreMarker = "$latestSlot:${snapshot.generation}"
             }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
@@ -205,6 +202,17 @@ object MmkvManager {
                 decodedProfiles[entry.guid] = profile
             }
             if (decodedProfiles.keys.toList() != snapshot.serverGuids) return@withProfileIndexLock false
+
+            // Persist the recovery marker only after the snapshot and every profile have been
+            // validated. A rejected/corrupt snapshot must not leave a pin that blocks future
+            // last-good captures indefinitely.
+            if (pendingRestore == null) {
+                val marker = newRestoreMarker ?: return@withProfileIndexLock false
+                requireStorageWrite(
+                    mainStorage.encode(restoreMarkerKey, marker),
+                    "Failed to persist snapshot restore marker",
+                )
+            }
 
             // Write all payloads before publishing the restored index.
             for (entry in snapshot.profiles) {
@@ -307,25 +315,33 @@ object MmkvManager {
             profiles = snapshotProfiles,
             selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
         )
-        val pendingMarker = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
-        val pinnedSlot = pendingMarker?.let { marker ->
-            val parts = marker.split(':')
-            val generation = parts.getOrNull(1)?.toLongOrNull()
-            val slot = parts.firstOrNull()
-            if (parts.size != 2 || generation == null ||
-                slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
+        val markerKey = snapshotRestoreMarkerKey(normalizedId)
+        var pinnedSlot: String? = null
+        if (mainStorage.containsKey(markerKey)) {
+            val marker = mainStorage.decodeString(markerKey)
+            val parts = marker?.split(':')
+            val generation = parts?.getOrNull(1)?.toLongOrNull()
+            val slot = parts?.firstOrNull()
+            val pinnedSnapshot = if (
+                parts?.size == 2 &&
+                generation != null &&
+                slot in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
             ) {
-                // Do not overwrite either fallback slot while a malformed recovery marker exists.
-                Log.w(TAG, "Skipping snapshot capture because the pending restore marker is unreadable")
-                return true
+                subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation)
+            } else {
+                null
             }
-            if (subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation) == null) {
-                // The pinned source may have expired or become corrupt. Preserve the other slot
-                // for the restore path's explicit fallback instead of overwriting it during refresh.
-                Log.w(TAG, "Skipping snapshot capture because the pinned restore generation is unavailable")
-                return true
+
+            if (pinnedSnapshot != null) {
+                pinnedSlot = slot
+            } else {
+                // A malformed marker or expired/corrupt pinned generation must not freeze
+                // capture forever. Release it and protect the newest remaining valid slot,
+                // allowing the other slot to receive a fresh snapshot.
+                Log.w(TAG, "Releasing stale snapshot restore marker before capture")
+                mainStorage.remove(markerKey)
+                pinnedSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
             }
-            slot
         }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
