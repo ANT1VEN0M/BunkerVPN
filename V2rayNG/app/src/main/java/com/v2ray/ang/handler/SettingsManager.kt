@@ -694,7 +694,15 @@ object SettingsManager {
             "__bunker_sub_gold__"
         )
         for (legacyId in legacySubIds) {
-            MmkvManager.removeSubscription(legacyId)
+            // Legacy cleanup runs during Application.onCreate in every app process. A damaged
+            // legacy index must never turn startup into a permanent crash loop, and absent
+            // legacy records should not create empty indexes/settings on every launch.
+            if (!MmkvManager.hasSubscriptionArtifacts(legacyId)) continue
+            runCatching {
+                MmkvManager.removeSubscription(legacyId)
+            }.onFailure { error ->
+                LogUtil.e(ANG_PACKAGE, "Could not safely remove legacy subscription $legacyId", error)
+            }
         }
 
         val existingDefault = decodeSubscription(DEFAULT_SUBSCRIPTION_ID)
