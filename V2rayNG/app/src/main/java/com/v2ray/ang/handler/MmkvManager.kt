@@ -1010,11 +1010,13 @@ object MmkvManager {
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
-        subscriptionIds.filterNot { it == DEFAULT_SUBSCRIPTION_ID }.forEach { subscriptionId ->
-            runCatching { subscriptionSnapshotRepository.delete(subscriptionId) }
-                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription $subscriptionId", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
-        }
+        // This store contains only encrypted subscription snapshots. Clear it wholesale so
+        // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
+        subscriptionSnapshotStorage.clearAll()
+        mainStorage.allKeys().orEmpty()
+            .filter { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+            .forEach(mainStorage::remove)
+        subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
         count
     }
 
@@ -1202,6 +1204,8 @@ object MmkvManager {
 
             encodeSettings("user_deleted_sub_$normalizedId", true)
             subStorage.remove(normalizedId)
+            // The subscription is no longer published; remove its empty index key as well.
+            mainStorage.remove(serverIndexKey)
             val selectedServer = getSelectServer()
             val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
             if (selectedServer != null && selectedServer in serverList &&
