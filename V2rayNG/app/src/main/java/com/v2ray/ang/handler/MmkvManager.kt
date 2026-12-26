@@ -52,6 +52,7 @@ object MmkvManager {
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
+    private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
     private val recoveryHandler = object : MMKVHandler {
@@ -460,6 +461,39 @@ object MmkvManager {
      */
     fun readLegacyServerList(): String? {
         return mainStorage.decodeString(KEY_ANG_CONFIGS)
+    }
+
+    /**
+     * Publishes a legacy server index at most once per subscription. The completion marker
+     * and index write share the profile-index lock, so a retry cannot overwrite user edits.
+     */
+    fun migrateLegacyServerIndexOnce(serverList: MutableList<String>, subscriptionId: String): Boolean =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            val markerKey = "$KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX$normalizedId"
+            if (mainStorage.decodeBool(markerKey, false)) return@withProfileIndexLock true
+            if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+
+            val indexKey = serverListKey(normalizedId)
+            val existing = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            ) ?: throw ProfileStorageException("Cannot migrate legacy index over an unreadable subscription index")
+
+            // A populated index is already authoritative. Never replace it with stale legacy data.
+            if (existing.isEmpty()) {
+                requireStorageWrite(persistServerList(serverList, normalizedId), "Failed to migrate legacy server index")
+            }
+            requireStorageWrite(mainStorage.encode(markerKey, true), "Failed to mark legacy server index migration")
+            true
+        }
+
+    fun clearLegacyServerList() {
+        withProfileIndexLock {
+            mainStorage.remove(KEY_ANG_CONFIGS)
+        }
     }
 
 
