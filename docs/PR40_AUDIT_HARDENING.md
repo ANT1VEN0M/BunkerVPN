@@ -89,3 +89,12 @@ Branch: `fix/pr42-audit-hardening`, based on PR #42 head
 - `removeAllServer` clears the dedicated snapshot store wholesale and removes stale restore markers and empty server-index keys, including orphaned snapshot IDs.
 
 Still outstanding: instrumentation tests with real MMKV multi-process access, Keystore concurrency, and process termination at each restore/migration commit boundary. CI build success does not replace these tests.
+
+
+### Additional PR #43 crash-recovery and migration safeguards
+
+- Added a restore-applied marker written only after profile payloads, subscription index, selection and obsolete-payload cleanup have completed. If the process dies while releasing markers, the next call performs marker cleanup only and does not overwrite the reverse snapshot.
+- Legacy server-index migration now publishes only when the index key is absent. An existing empty index is treated as an intentional state and is never repopulated from stale legacy data.
+- Hysteria2 and proxy-chain migrations now update orphaned profile payloads directly under the profile-index lock; they no longer skip them merely because the former subscription record is gone.
+- Legacy migration distinguishes an already-absent profile payload from a present but unreadable payload. The former is skipped; the latter keeps migration pending.
+- A failed per-subscription migration result or failed completion-marker write keeps the global migration pending for retry.
