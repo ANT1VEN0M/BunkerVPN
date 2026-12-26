@@ -103,6 +103,39 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `snapshot restore does not override a selection from another subscription`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "server-from-other-subscription",
+                currentSubscriptionServers = listOf("old-server"),
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore may replace a selection belonging to the restored subscription`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = "old-server",
+                currentSubscriptionServers = listOf("old-server", "another-old-server"),
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore may restore selection when none is currently selected`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldApplySnapshotSelection(
+                currentSelection = null,
+                currentSubscriptionServers = listOf("old-server"),
+            ),
+        )
+    }
+
+    @Test
     fun `removes only unreferenced superseded payloads`() {
         val result = ProfileReplacement.findRemovablePayloads(
             replacedServers = listOf("orphan", "selected", "replacement", "cross-group"),
