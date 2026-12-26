@@ -92,6 +92,22 @@ internal object ProfileReplacement {
         }.keys.toList()
     }
 
+    /**
+     * Rejects unusually small subscription replacements before any profile is written.
+     *
+     * Small subscriptions are left alone to avoid blocking legitimate one-to-few-node feeds.
+     * The guard is only enabled for remote subscription refreshes, never manual imports.
+     */
+    fun shouldRejectSubscriptionShrink(
+        oldCount: Int,
+        newCount: Int,
+        protectSubscriptionShrink: Boolean,
+    ): Boolean {
+        if (!protectSubscriptionShrink || oldCount < 10 || newCount <= 0) return false
+        val minimumExpected = maxOf(3, (oldCount * 35 + 99) / 100)
+        return newCount < minimumExpected
+    }
+
     private fun isSameText(left: String?, right: String?): Boolean {
         if (left.isNullOrBlank() || right.isNullOrBlank()) return false
         return left.trim().equals(right.trim(), ignoreCase = true)
