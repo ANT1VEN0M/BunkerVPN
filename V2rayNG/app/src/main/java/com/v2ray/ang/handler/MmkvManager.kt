@@ -787,7 +787,15 @@ object MmkvManager {
         // Clear every index first. A failed write must not be followed by deleting payloads
         // that a still-published index references. If a later index write fails, restore the
         // indexes already cleared before returning the error.
-        val originalIndexes = subscriptionIds.associateWith(::decodeServerList)
+        val originalIndexes = subscriptionIds.associateWith { subscriptionId ->
+            val indexKey = serverListKey(subscriptionId)
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            ) ?: throw ProfileStorageException(
+                "Cannot clear all servers because the index for $subscriptionId is unreadable",
+            )
+        }
         val clearedIndexes = mutableListOf<String>()
         try {
             subscriptionIds.forEach { subscriptionId ->
@@ -978,7 +986,11 @@ object MmkvManager {
             val normalizedId = getSubscriptionId(subid)
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
 
-            val serverList = decodeServerList(normalizedId)
+            val serverIndexKey = serverListKey(normalizedId)
+            val serverList = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(serverIndexKey),
+                rawJson = mainStorage.decodeString(serverIndexKey),
+            ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable server index")
             val subsList = decodeSubsList()
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
