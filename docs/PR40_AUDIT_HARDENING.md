@@ -44,3 +44,7 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 
 - Subscription-order writes now filter IDs against the current subscription store while holding the same lock, so a stale UI ordering snapshot cannot republish a removed ID.
 - Legacy startup cleanup treats a valid empty per-subscription server index as already-cleaned state. Corrupt indexes remain visible to the guarded cleanup path, but empty indexes no longer trigger repeated cleanup on every process start.
+
+
+- Subscription-index parsing/filtering is extracted into a pure JVM-testable codec. The index writer now uses the current MMKV key set and drops stale IDs before publishing order changes.
+- Server removal helpers refuse to create or rewrite indexes for non-default subscriptions whose records have already been deleted.
