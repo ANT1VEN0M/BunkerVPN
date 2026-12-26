@@ -126,7 +126,8 @@ object MmkvManager {
         listed ||
             hasServerProfiles ||
             subStorage.containsKey(normalizedId) ||
-            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId)) ||
+            subscriptionSnapshotRepository.hasAny(normalizedId)
     }
 
     fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
