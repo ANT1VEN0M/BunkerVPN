@@ -159,7 +159,7 @@ object MmkvManager {
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
-            val pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
             val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
 
             // The applied marker is written only after every profile, index, selection and
