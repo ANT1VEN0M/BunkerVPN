@@ -508,12 +508,13 @@ object MmkvManager {
             }
 
             val indexKey = serverListKey(normalizedId)
+            val indexExists = mainStorage.containsKey(indexKey)
             val existing = ProfileReplacement.decodeExistingServerIndex(
-                indexExists = mainStorage.containsKey(indexKey),
+                indexExists = indexExists,
                 rawJson = mainStorage.decodeString(indexKey),
             ) ?: throw ProfileStorageException("Cannot migrate legacy index over an unreadable subscription index")
 
-            if (ProfileReplacement.shouldPublishLegacyServerIndex(existing, completed)) {
+            if (ProfileReplacement.shouldPublishLegacyServerIndex(indexExists, existing, completed)) {
                 requireStorageWrite(persistServerList(serverList, normalizedId), "Failed to migrate legacy server index")
             }
             requireStorageWrite(mainStorage.encode(markerKey, true), "Failed to mark legacy server index migration")
