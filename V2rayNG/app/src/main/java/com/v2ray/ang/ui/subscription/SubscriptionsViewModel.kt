@@ -96,7 +96,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             LogUtil.e(AppConfig.TAG, "Subscription removal may have committed before a follow-up step failed: $subId", error)
             // Reload even on failure: deletion can commit before updater cancellation or
             // default-subscription repair fails, and the in-memory list must not lie.
-            reload()
+            runCatching { reload() }
+                .onFailure { LogUtil.e(AppConfig.TAG, "Failed to reload subscriptions after removal error", it) }
             toastError(R.string.toast_failure)
             false
         }
@@ -110,7 +111,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             .getOrDefault(false)
         if (!saved) {
             toastError(R.string.toast_failure)
-            reload()
+            runCatching { reload() }
+                .onFailure { LogUtil.e(AppConfig.TAG, "Failed to reload subscriptions after update error", it) }
             return
         }
         subscriptions[idx] = SubscriptionCache(subId, item)
