@@ -185,6 +185,29 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository can reload the exact pinned generation after a newer backup is saved`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) { backing.remove(key) }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "last-good")))
+        val targetSlot = repository.loadLatestSlot("sub-1")
+        val target = repository.loadLatest("sub-1")
+        assertTrue(repository.save(sampleSnapshot(createdAt = 20L, remark = "intermediate")))
+
+        val pinned = repository.loadExact("sub-1", targetSlot!!, target!!.generation)
+        assertTrue(pinned?.profiles?.first()?.profileJson?.contains("last-good") == true)
+        assertTrue(repository.loadLatest("sub-1")?.profiles?.first()?.profileJson?.contains("intermediate") == true)
+    }
+
+    @Test
     fun `repository falls back to the remaining valid slot after corruption`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {
