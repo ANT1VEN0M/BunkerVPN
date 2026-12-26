@@ -33,6 +33,16 @@ internal object ProfileReplacement {
     ): Boolean = !migrationCompleted && !indexExists && existingIndex != null && existingIndex.isEmpty()
 
     /**
+     * An interrupted restore is bound to the exact slot and generation in its marker.
+     * If that pinned snapshot is unavailable, selecting the newest slot is unsafe: it may
+     * be the reverse snapshot captured from the pre-restore state. Keep the marker and abort.
+     */
+    fun shouldAbortRestoreWhenPinnedSnapshotMissing(
+        hasPendingRestoreMarker: Boolean,
+        pinnedSnapshotAvailable: Boolean,
+    ): Boolean = hasPendingRestoreMarker && !pinnedSnapshotAvailable
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */
