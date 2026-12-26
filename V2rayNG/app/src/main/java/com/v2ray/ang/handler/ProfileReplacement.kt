@@ -103,8 +103,11 @@ internal object ProfileReplacement {
         newCount: Int,
         protectSubscriptionShrink: Boolean,
         isSingleCustomConfig: Boolean = false,
+        hasUnreadableOldProfiles: Boolean = false,
     ): Boolean {
-        if (!protectSubscriptionShrink || oldCount < 10 || isSingleCustomConfig) return false
+        if (!protectSubscriptionShrink) return false
+        if (hasUnreadableOldProfiles) return true
+        if (oldCount < 10 || isSingleCustomConfig) return false
         val minimumExpected = maxOf(3, (oldCount * 35 + 99) / 100)
         return newCount < minimumExpected
     }
