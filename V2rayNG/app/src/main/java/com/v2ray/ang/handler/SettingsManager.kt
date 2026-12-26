@@ -600,7 +600,7 @@ object SettingsManager {
                 }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && MmkvManager.encodeSettings(migrationKey, true)) MmkvManager.clearLegacyServerList()
     }
 
     private fun migrateProxyChainProfileList() {
@@ -663,13 +663,17 @@ object SettingsManager {
         }
 
         val subscriptionServerMap = mutableMapOf<String, MutableList<String>>()
+        var writeFailed = false
         guids.forEach { guid ->
-            val config = decodeServerConfig(guid) ?: return@forEach
+            val config = decodeServerConfig(guid)
+            if (config == null) {
+                writeFailed = true
+                LogUtil.w(ANG_PACKAGE, "Legacy profile $guid is unreadable; migration remains pending")
+                return@forEach
+            }
             val subId = config.subscriptionId.ifEmpty { DEFAULT_SUBSCRIPTION_ID }
             subscriptionServerMap.getOrPut(subId) { mutableListOf() }.add(guid)
         }
-
-        var writeFailed = false
         subscriptionServerMap.forEach { (subId, serverGuids) ->
             if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
                 LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
@@ -705,7 +709,9 @@ object SettingsManager {
                 }
             }
         }
-        MmkvManager.encodeSettings(migrationKey, true)
+        if (!MmkvManager.encodeSettings(migrationKey, true)) {
+            throw IllegalStateException("Could not persist legacy subscription URL migration marker")
+        }
     }
 
     /**
