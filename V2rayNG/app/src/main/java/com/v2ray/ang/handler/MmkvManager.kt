@@ -281,9 +281,26 @@ object MmkvManager {
             profiles = snapshotProfiles,
             selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
         )
-        val pinnedSlot = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
-            ?.substringBefore(':')
-            ?.takeIf { it == SubscriptionSnapshotCipher.SLOT_A || it == SubscriptionSnapshotCipher.SLOT_B }
+        val pendingMarker = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
+        val pinnedSlot = pendingMarker?.let { marker ->
+            val parts = marker.split(':')
+            val generation = parts.getOrNull(1)?.toLongOrNull()
+            val slot = parts.firstOrNull()
+            if (parts.size != 2 || generation == null ||
+                slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
+            ) {
+                // Do not overwrite either fallback slot while a malformed recovery marker exists.
+                Log.w(TAG, "Skipping snapshot capture because the pending restore marker is unreadable")
+                return true
+            }
+            if (subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation) == null) {
+                // The pinned source may have expired or become corrupt. Preserve the other slot
+                // for the restore path's explicit fallback instead of overwriting it during refresh.
+                Log.w(TAG, "Skipping snapshot capture because the pinned restore generation is unavailable")
+                return true
+            }
+            slot
+        }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
 
