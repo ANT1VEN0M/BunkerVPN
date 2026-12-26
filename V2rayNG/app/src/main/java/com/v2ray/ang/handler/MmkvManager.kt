@@ -1306,11 +1306,11 @@ object MmkvManager {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
             val existedBefore = subStorage.containsKey(key)
-            requireStorageWrite(
-                subStorage.encode(key, JsonUtil.toJson(subItem)),
-                "Failed to save subscription record",
-            )
             try {
+                requireStorageWrite(
+                    subStorage.encode(key, JsonUtil.toJson(subItem)),
+                    "Failed to save subscription record",
+                )
                 val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
                 val subsList = if (indexExists) {
                     ProfileReplacement.decodeExistingServerIndex(
