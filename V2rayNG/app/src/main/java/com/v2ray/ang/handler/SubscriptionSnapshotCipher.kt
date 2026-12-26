@@ -16,6 +16,12 @@ internal fun interface SnapshotKeyProvider {
     fun getOrCreateKey(): SecretKey
 }
 
+internal object SnapshotKeyPolicy {
+    fun canCreateKey(aliasExists: Boolean, initializationMarkerExists: Boolean, hasStoredSnapshots: Boolean): Boolean {
+        return aliasExists || (!initializationMarkerExists && !hasStoredSnapshots)
+    }
+}
+
 /**
  * Encrypts subscription snapshots before they are written to persistent storage.
  *
@@ -114,7 +120,12 @@ internal class AndroidKeystoreSnapshotKeyProvider(
 
         val hasStoredSnapshots = snapshotStorage.allKeys().orEmpty()
             .any { it.startsWith(SNAPSHOT_KEY_PREFIX) }
-        if (snapshotStorage.containsKey(KEY_INITIALIZED) || hasStoredSnapshots) {
+        if (!SnapshotKeyPolicy.canCreateKey(
+                aliasExists = false,
+                initializationMarkerExists = snapshotStorage.containsKey(KEY_INITIALIZED),
+                hasStoredSnapshots = hasStoredSnapshots,
+            )
+        ) {
             throw GeneralSecurityException(
                 "Snapshot encryption key is missing; refusing to replace the key and invalidate backups"
             )
