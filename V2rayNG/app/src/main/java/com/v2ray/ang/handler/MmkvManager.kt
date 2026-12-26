@@ -1242,6 +1242,7 @@ object MmkvManager {
     fun encodeSubscription(guid: String, subItem: SubscriptionItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
+            val existedBefore = subStorage.containsKey(key)
             requireStorageWrite(
                 subStorage.encode(key, JsonUtil.toJson(subItem)),
                 "Failed to save subscription record",
@@ -1249,10 +1250,12 @@ object MmkvManager {
             val subsList = decodeSubsList()
             if (!subsList.contains(key)) {
                 subsList.add(key)
-                requireStorageWrite(
-                    mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
-                    "Failed to publish subscription index",
-                )
+                val published = mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
+                if (!published) {
+                    // Do not leave a newly-created, unreachable subscription record behind.
+                    if (!existedBefore) subStorage.remove(key)
+                    throw ProfileStorageException("Failed to publish subscription index")
+                }
             }
         }
         return key
