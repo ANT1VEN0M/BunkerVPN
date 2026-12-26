@@ -68,6 +68,8 @@ class SubscriptionIndexTest {
     @Test
     fun decodedIndexRemainsMutableAndCanBeSavedInANewOrder() {
         mainValues["SUB_IDS"] = """["a","b","a"]"""
+        subValues["b"] = JsonUtil.toJson(SubscriptionItem(remarks = "Beta"))
+        subValues["c"] = JsonUtil.toJson(SubscriptionItem(remarks = "Charlie"))
         val ids = MmkvManager.decodeSubsList()
         ids.remove("a")
         ids.add(0, "c")
@@ -75,6 +77,17 @@ class SubscriptionIndexTest {
 
         assertEquals("""["c","b"]""", mainValues["SUB_IDS"])
         assertEquals(listOf("c", "b"), MmkvManager.decodeSubsList())
+    }
+
+    @Test
+    fun staleRemovedSubscriptionIdsAreNotRepublished() {
+        mainValues["SUB_IDS"] = """["removed","active"]"""
+        subValues["active"] = JsonUtil.toJson(SubscriptionItem(remarks = "Active"))
+
+        MmkvManager.encodeSubsList(mutableListOf("removed", "active"))
+
+        assertEquals("""["active"]""", mainValues["SUB_IDS"])
+        assertEquals(listOf("active"), MmkvManager.decodeSubsList())
     }
 
     @Test
