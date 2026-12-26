@@ -1,0 +1,53 @@
+# PR #40 audit hardening follow-up
+
+This branch contains follow-up changes based on the independent read-only audit of the
+Last-Good Snapshot implementation.
+
+## Changes
+
+- Startup cleanup of legacy built-in subscriptions is now best-effort. Missing legacy
+  records are skipped, and a damaged legacy index is logged instead of crashing
+  `Application.onCreate` in every process.
+- Snapshot capture releases malformed or stale restore markers. If another valid
+  snapshot remains, its slot is protected while the other slot receives the new capture.
+- A new restore marker is persisted only after the selected snapshot and every profile
+  payload have passed validation.
+- Profile deletion paths (`removeServer`, `removeServerViaSubid`, and `removeServers`)
+  now serialize through the shared MMKV profile-index lock.
+- Subscription record/index writes and raw profile writes now use the same lock.
+- Deletion preserves payloads whenever another subscription index still owns the GUID
+  or ownership cannot be established safely.
+
+## Validation status
+
+The changes require the Android PR workflow:
+` :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug `.
+
+The following high-risk areas remain explicitly open until dedicated tests/review are added:
+
+- Real MMKV multi-process contention and crash injection.
+- Android Keystore first-use under parallel process startup.
+- Full transactional behavior when cleanup fails after index publication.
+- Integration coverage for restore, subscription removal, and global clear.
+
+This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
+
+
+## Background refresh vs subscription deletion
+
+- Background metadata writes use `updateSubscriptionIfPresent` under the profile-index lock. They update an existing record only and never republish a removed ID into `SUB_IDS`.
+- Remote profile replacement checks that its subscription record still exists while holding the same lock before writing payloads or publishing the new profile index.
+- Single-profile and server-index writes reject non-default subscription IDs whose subscription record has already been removed. This prevents a delayed auto-policy-group update from recreating a deleted subscription's profile index.
+- The periodic updater does not reschedule a task after its subscription record disappears.
+- Remaining validation: exercise deletion racing with a real multi-process worker. `SubscriptionIndexTest` now targets the pure JVM codec and does not initialize native MMKV.
+
+
+- Subscription-order writes now filter IDs against the current subscription store while holding the same lock, so a stale UI ordering snapshot cannot republish a removed ID.
+- Legacy startup cleanup treats a valid empty per-subscription server index as already-cleaned state. Corrupt indexes remain visible to the guarded cleanup path, but empty indexes no longer trigger repeated cleanup on every process start.
+
+
+- Subscription-index parsing/filtering is extracted into a pure JVM-testable codec. The index writer now uses the current MMKV key set and drops stale IDs before publishing order changes.
+- Server removal helpers refuse to create or rewrite indexes for non-default subscriptions whose records have already been deleted.
+
+
+- Snapshot restore explicitly continues to reject the default/manual profile bucket, even when a default subscription metadata record exists.

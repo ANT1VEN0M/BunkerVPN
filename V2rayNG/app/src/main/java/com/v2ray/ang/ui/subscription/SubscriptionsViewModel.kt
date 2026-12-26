@@ -101,9 +101,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun update(subId: String, item: SubscriptionItem) {
         val idx = subscriptions.indexOfFirst { it.guid == subId }
-        if (idx >= 0) {
+        if (idx >= 0 && MmkvManager.saveSubscriptionIfPresent(subId, item)) {
             subscriptions[idx] = SubscriptionCache(subId, item)
-            MmkvManager.encodeSubscription(subId, item)
             SettingsChangeManager.makeSetupGroupTab()
         }
         _subsFlow.value = subscriptions.toList()

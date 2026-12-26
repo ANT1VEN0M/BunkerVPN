@@ -610,10 +610,15 @@ object AngConfigManager {
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "ensureBunkerAutoPolicyGroup failed", e)
                 }
-                it.subscription.lastUpdated = System.currentTimeMillis()
-                // Replaced on every successful update so the box disappears if the panel stops sending the headers.
-                it.subscription.usageInfo = usageInfo
-                MmkvManager.encodeSubscription(it.guid, it.subscription)
+                val subscriptionUpdated = MmkvManager.updateSubscriptionIfPresent(it.guid) { subscription ->
+                    subscription.lastUpdated = System.currentTimeMillis()
+                    // Replaced on every successful update so the box disappears if the panel stops sending the headers.
+                    subscription.usageInfo = usageInfo
+                }
+                if (!subscriptionUpdated) {
+                    LogUtil.w(AppConfig.TAG, "Subscription was removed while its update was running: ${it.guid}")
+                    return SubscriptionUpdateResult(failureCount = 1)
+                }
                 LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,
@@ -803,10 +808,11 @@ object AngConfigManager {
         val subscriptions = MmkvManager.decodeSubscriptions()
         val existing = subscriptions.firstOrNull { it.subscription.url.trim() == cleanUrl }
         if (existing != null) {
-            existing.subscription.lastUpdated = 0
-            existing.subscription.allowInsecureUrl = true
-            MmkvManager.encodeSubscription(existing.guid, existing.subscription)
-            return 1
+            val updated = MmkvManager.updateSubscriptionIfPresent(existing.guid) { subscription ->
+                subscription.lastUpdated = 0
+                subscription.allowInsecureUrl = true
+            }
+            return if (updated) 1 else 0
         }
 
         val subRemarks = runCatching {

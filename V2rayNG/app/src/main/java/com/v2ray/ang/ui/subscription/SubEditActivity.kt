@@ -102,7 +102,16 @@ class SubEditActivity : BaseComponentActivity() {
             return false
         }
 
-        MmkvManager.encodeSubscription(editSubId, subItem)
+        val saved = if (editSubId.isEmpty()) {
+            MmkvManager.encodeSubscription(editSubId, subItem)
+            true
+        } else {
+            MmkvManager.saveSubscriptionIfPresent(editSubId, subItem)
+        }
+        if (!saved) {
+            toastError(R.string.toast_failure)
+            return false
+        }
         SubscriptionUpdater.syncOne(subId = editSubId)
         SettingsChangeManager.makeSetupGroupTab()
         toastSuccess(R.string.toast_success)

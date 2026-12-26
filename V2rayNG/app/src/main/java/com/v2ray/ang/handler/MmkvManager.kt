@@ -100,6 +100,35 @@ object MmkvManager {
         }
     }
 
+    /**
+     * Checks whether a legacy subscription has persisted state before attempting destructive
+     * cleanup during startup. A malformed global subscription list is treated as unknown, not
+     * as proof that every legacy subscription exists.
+     */
+    fun hasSubscriptionArtifacts(subscriptionId: String): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        val listed = mainStorage.decodeString(KEY_SUB_IDS)?.let { raw ->
+            JsonUtil.fromJsonSafe(raw, Array<String>::class.java)?.contains(normalizedId) == true
+        } ?: false
+        val indexKey = serverListKey(normalizedId)
+        val hasServerProfiles = if (!mainStorage.containsKey(indexKey)) {
+            false
+        } else {
+            // removeSubscription currently leaves an empty index after committing deletion.
+            // Treat a valid empty index as no artifact, but keep corrupt indexes visible so
+            // startup cleanup can log and retry safely instead of silently ignoring them.
+            val decoded = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(indexKey),
+            )
+            decoded == null || decoded.isNotEmpty()
+        }
+        listed ||
+            hasServerProfiles ||
+            subStorage.containsKey(normalizedId) ||
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+    }
+
     fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
@@ -121,6 +150,8 @@ object MmkvManager {
     fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
+            // The default bucket also owns manually managed profiles; it is never eligible
+            // for subscription snapshot restore, even if a default subscription record exists.
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
@@ -143,16 +174,13 @@ object MmkvManager {
                 mainStorage.remove(restoreMarkerKey)
                 pendingRestore = null
             }
+            var newRestoreMarker: String? = null
             if (snapshot == null) {
                 snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
                 val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
                     ?: return@withProfileIndexLock false
-                val marker = "$latestSlot:${snapshot.generation}"
-                requireStorageWrite(
-                    mainStorage.encode(restoreMarkerKey, marker),
-                    "Failed to persist snapshot restore marker",
-                )
+                newRestoreMarker = "$latestSlot:${snapshot.generation}"
             }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
@@ -189,6 +217,17 @@ object MmkvManager {
                 decodedProfiles[entry.guid] = profile
             }
             if (decodedProfiles.keys.toList() != snapshot.serverGuids) return@withProfileIndexLock false
+
+            // Persist the recovery marker only after the snapshot and every profile have been
+            // validated. A rejected/corrupt snapshot must not leave a pin that blocks future
+            // last-good captures indefinitely.
+            if (pendingRestore == null) {
+                val marker = newRestoreMarker ?: return@withProfileIndexLock false
+                requireStorageWrite(
+                    mainStorage.encode(restoreMarkerKey, marker),
+                    "Failed to persist snapshot restore marker",
+                )
+            }
 
             // Write all payloads before publishing the restored index.
             for (entry in snapshot.profiles) {
@@ -291,25 +330,34 @@ object MmkvManager {
             profiles = snapshotProfiles,
             selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
         )
-        val pendingMarker = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
-        val pinnedSlot = pendingMarker?.let { marker ->
-            val parts = marker.split(':')
-            val generation = parts.getOrNull(1)?.toLongOrNull()
-            val slot = parts.firstOrNull()
-            if (parts.size != 2 || generation == null ||
-                slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
+        val markerKey = snapshotRestoreMarkerKey(normalizedId)
+        var pinnedSlot: String? = null
+        if (mainStorage.containsKey(markerKey)) {
+            val marker = mainStorage.decodeString(markerKey)
+            val parts = marker?.split(':')
+            val generation = parts?.getOrNull(1)?.toLongOrNull()
+            val slot = parts?.firstOrNull()
+            val pinnedSnapshot = if (
+                parts?.size == 2 &&
+                generation != null &&
+                slot != null &&
+                slot in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
             ) {
-                // Do not overwrite either fallback slot while a malformed recovery marker exists.
-                Log.w(TAG, "Skipping snapshot capture because the pending restore marker is unreadable")
-                return true
+                subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation)
+            } else {
+                null
             }
-            if (subscriptionSnapshotRepository.loadExact(normalizedId, slot, generation) == null) {
-                // The pinned source may have expired or become corrupt. Preserve the other slot
-                // for the restore path's explicit fallback instead of overwriting it during refresh.
-                Log.w(TAG, "Skipping snapshot capture because the pinned restore generation is unavailable")
-                return true
+
+            if (pinnedSnapshot != null) {
+                pinnedSlot = slot
+            } else {
+                // A malformed marker or expired/corrupt pinned generation must not freeze
+                // capture forever. Release it and protect the newest remaining valid slot,
+                // allowing the other slot to receive a fresh snapshot.
+                Log.w(TAG, "Releasing stale snapshot restore marker before capture")
+                mainStorage.remove(markerKey)
+                pinnedSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
             }
-            slot
         }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
@@ -463,7 +511,14 @@ object MmkvManager {
      */
     fun encodeServerList(serverList: MutableList<String>, subscriptionId: String) {
         withProfileIndexLock {
-            persistServerList(serverList, subscriptionId)
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
+                throw ProfileStorageException("Cannot publish a server index for a removed subscription")
+            }
+            requireStorageWrite(
+                persistServerList(serverList, normalizedId),
+                "Failed to publish server index",
+            )
         }
     }
 
@@ -537,13 +592,16 @@ object MmkvManager {
     fun encodeServerConfig(guid: String, config: ProfileItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
+            val subId = getSubscriptionId(config.subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                throw ProfileStorageException("Cannot add a profile to a removed subscription")
+            }
             requireStorageWrite(
                 profileFullStorage.encode(key, JsonUtil.toJson(config)),
                 "Failed to save profile payload",
             )
 
             // Use default subscription for servers without subscription
-            val subId = getSubscriptionId(config.subscriptionId)
             val serverList = decodeServerList(subId)
 
             if (!serverList.contains(key)) {
@@ -584,6 +642,11 @@ object MmkvManager {
         if (profiles.isEmpty()) return false
 
         return withProfileIndexLock {
+            val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
+            if (protectSubscriptionShrink && !subStorage.containsKey(normalizedSubscriptionId)) {
+                Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
+                return@withProfileIndexLock false
+            }
             val replacedServers = if (append) {
                 emptyList()
             } else if (protectSubscriptionShrink) {
@@ -706,25 +769,33 @@ object MmkvManager {
      * @param guid The server GUID.
      */
     fun removeServer(guid: String) {
-        if (guid.isBlank()) {
-            return
+        if (guid.isBlank()) return
+
+        withProfileIndexLock {
+            val config = decodeServerConfig(guid)
+            val subId = getSubscriptionId(config?.subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            val serverList = decodeServerList(subId)
+            if (!serverList.remove(guid)) return@withProfileIndexLock
+
+            requireStorageWrite(
+                persistServerList(serverList, subId),
+                "Failed to publish server removal",
+            )
+
+            val stillOwnedElsewhere = otherOwners?.contains(guid) == true
+            if (getSelectServer() == guid && otherOwners != null && !stillOwnedElsewhere) {
+                mainStorage.remove(KEY_SELECTED_SERVER)
+            }
+            // If ownership is unreadable, preserve the payload rather than risk breaking
+            // another subscription or a group that still references the same GUID.
+            if (otherOwners != null && !stillOwnedElsewhere) {
+                removeProfilePayloads(listOf(guid))
+            }
         }
-
-        // Get config to determine which subscription to update
-        val config = decodeServerConfig(guid)
-        val subId = getSubscriptionId(config?.subscriptionId)
-
-        // Remove from appropriate server list
-        val serverList = decodeServerList(subId)
-        serverList.remove(guid)
-        encodeServerList(serverList, subId)
-
-        // Clean up storage
-        if (getSelectServer() == guid) {
-            mainStorage.remove(KEY_SELECTED_SERVER)
-        }
-        profileFullStorage.remove(guid)
-        serverAffStorage.remove(guid)
     }
 
     /**
@@ -733,20 +804,29 @@ object MmkvManager {
      * @param subscriptionId The subscription ID.
      */
     fun removeServerViaSubid(subscriptionId: String?) {
-        val subId = getSubscriptionId(subscriptionId)
-        val serverList = decodeServerList(subId)
+        withProfileIndexLock {
+            val subId = getSubscriptionId(subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
+            val serverList = decodeServerList(subId)
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            requireStorageWrite(
+                persistServerList(emptyList(), subId),
+                "Failed to clear subscription server index",
+            )
 
-        // Remove all servers in the list
-        serverList.forEach { guid ->
-            if (getSelectServer() == guid) {
+            val selectedServer = getSelectServer()
+            if (selectedServer != null && selectedServer in serverList &&
+                otherOwners != null && selectedServer !in otherOwners
+            ) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            profileFullStorage.remove(guid)
-            serverAffStorage.remove(guid)
-        }
 
-        serverList.clear()
-        encodeServerList(serverList, subId)
+            if (otherOwners != null) {
+                removeProfilePayloads(serverList.filterNot { it in otherOwners })
+            }
+        }
     }
 
     /**
@@ -757,20 +837,31 @@ object MmkvManager {
      */
     fun removeServers(guids: List<String>, subscriptionId: String) {
         if (guids.isEmpty()) return
-        val subId = getSubscriptionId(subscriptionId)
-        val serverList = decodeServerList(subId)
-        if (serverList.removeAll(guids)) {
-            encodeServerList(serverList, subId)
-        }
+        withProfileIndexLock {
+            val subId = getSubscriptionId(subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                return@withProfileIndexLock
+            }
+            val serverList = decodeServerList(subId)
+            val removed = serverList.filter { it in guids }.distinct()
+            if (removed.isEmpty()) return@withProfileIndexLock
 
-        val selectedServer = getSelectServer()
-        guids.forEach { guid ->
-            if (selectedServer == guid) {
+            val otherOwners = decodeServersInOtherSubscriptions(subId)
+            serverList.removeAll(removed.toSet())
+            requireStorageWrite(
+                persistServerList(serverList, subId),
+                "Failed to publish bulk server removal",
+            )
+
+            val selectedServer = getSelectServer()
+            if (selectedServer != null && selectedServer in removed &&
+                otherOwners != null && selectedServer !in otherOwners
+            ) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            profileFullStorage.remove(guid)
-            serverAffStorage.remove(guid)
-            serverRawStorage.remove(guid)
+            if (otherOwners != null) {
+                removeProfilePayloads(removed.filterNot { it in otherOwners })
+            }
         }
     }
 
@@ -798,12 +889,15 @@ object MmkvManager {
      * @param testResult The test delay in milliseconds.
      */
     fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
-        if (guid.isBlank()) {
-            return
+        if (guid.isBlank()) return
+        withProfileIndexLock {
+            val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+            aff.testDelayMillis = testResult
+            requireStorageWrite(
+                serverAffStorage.encode(guid, JsonUtil.toJson(aff)),
+                "Failed to save server test result",
+            )
         }
-        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-        aff.testDelayMillis = testResult
-        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
     /**
@@ -812,10 +906,16 @@ object MmkvManager {
      * @param keys The list of server GUIDs.
      */
     fun clearAllTestDelayResults(keys: List<String>?) {
-        keys?.forEach { key ->
-            decodeServerAffiliationInfo(key)?.let { aff ->
-                aff.testDelayMillis = 0
-                serverAffStorage.encode(key, JsonUtil.toJson(aff))
+        if (keys.isNullOrEmpty()) return
+        withProfileIndexLock {
+            keys.forEach { key ->
+                decodeServerAffiliationInfo(key)?.let { aff ->
+                    aff.testDelayMillis = 0
+                    requireStorageWrite(
+                        serverAffStorage.encode(key, JsonUtil.toJson(aff)),
+                        "Failed to clear server test result",
+                    )
+                }
             }
         }
     }
@@ -933,7 +1033,12 @@ object MmkvManager {
      * @param config The raw server configuration.
      */
     fun encodeServerRaw(guid: String, config: String) {
-        serverRawStorage.encode(guid, config)
+        withProfileIndexLock {
+            requireStorageWrite(
+                serverRawStorage.encode(guid, config),
+                "Failed to save raw server configuration",
+            )
+        }
     }
 
     /**
@@ -1121,12 +1226,19 @@ object MmkvManager {
      */
     fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
         val key = guid.ifBlank { Utils.getUuid() }
-        subStorage.encode(key, JsonUtil.toJson(subItem))
-
-        val subsList = decodeSubsList()
-        if (!subsList.contains(key)) {
-            subsList.add(key)
-            encodeSubsList(subsList)
+        withProfileIndexLock {
+            requireStorageWrite(
+                subStorage.encode(key, JsonUtil.toJson(subItem)),
+                "Failed to save subscription record",
+            )
+            val subsList = decodeSubsList()
+            if (!subsList.contains(key)) {
+                subsList.add(key)
+                requireStorageWrite(
+                    mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                    "Failed to publish subscription index",
+                )
+            }
         }
     }
 
@@ -1142,12 +1254,62 @@ object MmkvManager {
     }
 
     /**
+     * Updates an existing subscription without recreating a record that was deleted by
+     * another process while a background refresh was running.
+     */
+    fun updateSubscriptionIfPresent(
+        subscriptionId: String,
+        transform: (SubscriptionItem) -> Unit,
+    ): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        if (!subStorage.containsKey(normalizedId)) {
+            return@withProfileIndexLock false
+        }
+        val raw = subStorage.decodeString(normalizedId) ?: return@withProfileIndexLock false
+        val item = JsonUtil.fromJsonSafe(raw, SubscriptionItem::class.java)
+            ?: return@withProfileIndexLock false
+        transform(item)
+        requireStorageWrite(
+            subStorage.encode(normalizedId, JsonUtil.toJson(item)),
+            "Failed to update existing subscription record",
+        )
+        true
+    }
+
+    /** Replaces an existing subscription record without adding it back to SUB_IDS. */
+    fun saveSubscriptionIfPresent(subscriptionId: String, item: SubscriptionItem): Boolean =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (!subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+            requireStorageWrite(
+                subStorage.encode(normalizedId, JsonUtil.toJson(item)),
+                "Failed to save existing subscription record",
+            )
+            true
+        }
+
+    /**
      * Encodes the subscription list.
      *
      * @param subsList The list of subscription IDs.
      */
     fun encodeSubsList(subsList: MutableList<String>) {
-        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
+        withProfileIndexLock {
+            // Callers may hold a stale UI/background snapshot of the subscription order.
+            // Never let that stale list republish an ID removed by another process.
+            val storedIds = subStorage.allKeys()?.toSet()
+                ?: throw ProfileStorageException("Cannot save subscription order because storage keys are unreadable")
+            val existingIds = SubscriptionIndexCodec.filterExisting(
+                subsList.map(::getSubscriptionId),
+                storedIds,
+            )
+            requireStorageWrite(
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(existingIds)),
+                "Failed to save subscription index",
+            )
+        }
     }
 
     /**
@@ -1156,13 +1318,8 @@ object MmkvManager {
      * @return The list of subscription IDs.
      */
     fun decodeSubsList(): MutableList<String> {
-        val json = mainStorage.decodeString(KEY_SUB_IDS)
-        return if (json.isNullOrBlank()) {
-            mutableListOf()
-        } else {
-            // Keep the first occurrence so a damaged index cannot produce duplicate Compose keys.
-            JsonUtil.fromJsonSafe(json, Array<String>::class.java)?.distinct()?.toMutableList() ?: mutableListOf()
-        }
+        // Keep the first occurrence so a damaged index cannot produce duplicate Compose keys.
+        return SubscriptionIndexCodec.decode(mainStorage.decodeString(KEY_SUB_IDS)).toMutableList()
     }
 
     //endregion
