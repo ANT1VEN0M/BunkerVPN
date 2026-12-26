@@ -780,21 +780,22 @@ object MmkvManager {
      */
     fun removeAllServer(): Int = withProfileIndexLock {
         val subscriptions = decodeSubscriptions()
+        // The default bucket stores manually added profiles and is not returned by
+        // decodeSubscriptions(), but its index must be cleared with the other indexes.
+        val subscriptionIds = (subscriptions.map { it.guid } + DEFAULT_SUBSCRIPTION_ID).distinct()
 
-        // Clear every subscription index first. A failed write must not be followed by
-        // deleting payloads that a still-published index references. If a later index write
-        // fails, restore the indexes already cleared before returning the error.
-        val originalIndexes = subscriptions.associate { subscription ->
-            subscription.guid to decodeServerList(subscription.guid)
-        }
+        // Clear every index first. A failed write must not be followed by deleting payloads
+        // that a still-published index references. If a later index write fails, restore the
+        // indexes already cleared before returning the error.
+        val originalIndexes = subscriptionIds.associateWith(::decodeServerList)
         val clearedIndexes = mutableListOf<String>()
         try {
-            subscriptions.forEach { subscription ->
+            subscriptionIds.forEach { subscriptionId ->
                 requireStorageWrite(
-                    persistServerList(emptyList(), subscription.guid),
-                    "Failed to clear server index for subscription ${subscription.guid}",
+                    persistServerList(emptyList(), subscriptionId),
+                    "Failed to clear server index for subscription $subscriptionId",
                 )
-                clearedIndexes.add(subscription.guid)
+                clearedIndexes.add(subscriptionId)
             }
         } catch (error: Throwable) {
             clearedIndexes.asReversed().forEach { subscriptionId ->
@@ -810,7 +811,12 @@ object MmkvManager {
             throw error
         }
 
-        val count = profileFullStorage.allKeys()?.count() ?: 0
+        val profileIds = profileFullStorage.allKeys().orEmpty()
+        val count = profileIds.size
+        val selectedServer = getSelectServer()
+        if (selectedServer != null && selectedServer in profileIds) {
+            mainStorage.remove(KEY_SELECTED_SERVER)
+        }
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
