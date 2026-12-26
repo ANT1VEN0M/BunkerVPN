@@ -126,24 +126,34 @@ object MmkvManager {
             }
 
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
-            val pendingRestore = mainStorage.decodeString(restoreMarkerKey)
-            val snapshot = if (pendingRestore != null) {
-                val parts = pendingRestore.split(':')
-                if (parts.size != 2) return@withProfileIndexLock false
-                val generation = parts[1].toLongOrNull() ?: return@withProfileIndexLock false
-                subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
-            } else {
-                val latest = subscriptionSnapshotRepository.loadLatest(normalizedId)
+            var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            var snapshot = pendingRestore?.let { marker ->
+                val parts = marker.split(':')
+                val generation = parts.getOrNull(1)?.toLongOrNull()
+                if (parts.size == 2 && generation != null) {
+                    subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
+                } else {
+                    null
+                }
+            }
+            if (pendingRestore != null && snapshot == null) {
+                // The pinned generation may have expired or become unreadable. Release the stale
+                // pin and offer the newest remaining verified snapshot instead of bricking restore.
+                Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
+                mainStorage.remove(restoreMarkerKey)
+                pendingRestore = null
+            }
+            if (snapshot == null) {
+                snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
                 val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
                     ?: return@withProfileIndexLock false
-                val marker = "$latestSlot:${latest.generation}"
+                val marker = "$latestSlot:${snapshot.generation}"
                 requireStorageWrite(
                     mainStorage.encode(restoreMarkerKey, marker),
                     "Failed to persist snapshot restore marker",
                 )
-                latest
-            } ?: return@withProfileIndexLock false
+            }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
             val indexKey = serverListKey(normalizedId)
@@ -271,7 +281,10 @@ object MmkvManager {
             profiles = snapshotProfiles,
             selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
         )
-        return subscriptionSnapshotRepository.save(snapshot)
+        val pinnedSlot = mainStorage.decodeString(snapshotRestoreMarkerKey(normalizedId))
+            ?.substringBefore(':')
+            ?.takeIf { it == SubscriptionSnapshotCipher.SLOT_A || it == SubscriptionSnapshotCipher.SLOT_B }
+        return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
     }
 
     private fun removeProfilePayloads(guids: Collection<String>) {
@@ -1045,11 +1058,17 @@ object MmkvManager {
             // Preserve payloads referenced by groups in other subscriptions. If another index is
             // unreadable, fail closed and leave the payloads orphaned rather than breaking groups.
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            val safeReferences = if (otherSubscriptionServers == null || referencedByOtherGroups == null) {
+                null
+            } else {
+                referencedByOtherGroups
+            }
             val removablePayloads = ProfileReplacement.findRemovablePayloads(
                 replacedServers = serverList,
                 replacementServers = emptySet(),
                 protectedServer = null,
-                serversReferencedByOtherGroups = referencedByOtherGroups,
+                serversReferencedByOtherGroups = safeReferences,
+                protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
 
