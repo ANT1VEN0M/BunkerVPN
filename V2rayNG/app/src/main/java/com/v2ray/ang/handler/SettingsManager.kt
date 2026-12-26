@@ -579,7 +579,13 @@ object SettingsManager {
         var writeFailed = false
 
         for (guid in serverList) {
-            val profile = decodeServerConfig(guid) ?: continue
+            val profile = decodeServerConfig(guid) ?: run {
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Hysteria2 migration found unreadable profile $guid; will retry")
+                }
+                continue
+            }
             if (profile.configType != EConfigType.HYSTERIA2) {
                 continue
             }
@@ -619,7 +625,13 @@ object SettingsManager {
         var writeFailed = false
 
         for (guid in serverList) {
-            val profile = decodeServerConfig(guid) ?: continue
+            val profile = decodeServerConfig(guid) ?: run {
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Proxy-chain migration found unreadable profile $guid; will retry")
+                }
+                continue
+            }
             if (profile.proxyChainProfiles.isNullOrEmpty() || !profile.proxyChainProfileList.isNullOrEmpty()) {
                 continue
             }
