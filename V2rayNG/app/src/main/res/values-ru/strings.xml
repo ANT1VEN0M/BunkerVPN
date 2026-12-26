@@ -738,4 +738,12 @@
     <string name="tile_subtitle_disconnecting">Отключение</string>
     <string name="tile_subtitle_connected">Подключено</string>
     <string name="tile_subtitle_off">Выкл</string>
+
+    <string name="title_last_good_snapshot">Последняя рабочая копия</string>
+    <string name="summary_last_good_snapshot">Сохранена: %1$s · серверов: %2$d</string>
+    <string name="confirm_restore_subscription_snapshot">Восстановить этот список серверов? Текущий список сохранится как предыдущая копия.</string>
+    <string name="action_restore_snapshot">Восстановить копию</string>
+    <string name="acc_restore_subscription_snapshot">Восстановить последнюю рабочую копию подписки</string>
+    <string name="toast_snapshot_restored">Копия подписки восстановлена</string>
+    <string name="toast_snapshot_restore_failed">Не удалось восстановить копию подписки</string>
 </resources>
