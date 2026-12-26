@@ -593,16 +593,8 @@ object SettingsManager {
             if (profile.pinSHA256.isNullOrEmpty() || !profile.pinnedCA256.isNullOrEmpty()) {
                 continue
             }
-            val subId = profile.subscriptionId
-            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                if (MmkvManager.hasSubscriptionRecord(subId)) {
-                    writeFailed = true
-                    LogUtil.w(ANG_PACKAGE, "Hysteria2 migration found unreadable subscription $subId; will retry")
-                } else {
-                    LogUtil.w(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid")
-                }
-                continue
-            }
+            // Profile migration writes the payload directly under the profile lock, so it
+            // remains safe even when its former subscription record has been removed.
             runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.configType == EConfigType.HYSTERIA2 &&
@@ -643,16 +635,8 @@ object SettingsManager {
             if (profile.proxyChainProfiles.isNullOrEmpty() || !profile.proxyChainProfileList.isNullOrEmpty()) {
                 continue
             }
-            val subId = profile.subscriptionId
-            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                if (MmkvManager.hasSubscriptionRecord(subId)) {
-                    writeFailed = true
-                    LogUtil.w(ANG_PACKAGE, "Proxy-chain migration found unreadable subscription $subId; will retry")
-                } else {
-                    LogUtil.w(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid")
-                }
-                continue
-            }
+            // Profile migration writes the payload directly under the profile lock, so it
+            // remains safe even when its former subscription record has been removed.
             runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.proxyChainProfiles.isNullOrEmpty().not() &&
