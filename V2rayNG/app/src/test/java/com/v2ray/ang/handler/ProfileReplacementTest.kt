@@ -108,7 +108,7 @@ class ProfileReplacementTest {
             false,
             ProfileReplacement.shouldApplySnapshotSelection(
                 currentSelection = "server-from-other-subscription",
-                currentSubscriptionServers = listOf("old-server"),
+                serversInOtherSubscriptions = setOf("server-from-other-subscription"),
             ),
         )
     }
@@ -119,7 +119,7 @@ class ProfileReplacementTest {
             true,
             ProfileReplacement.shouldApplySnapshotSelection(
                 currentSelection = "old-server",
-                currentSubscriptionServers = listOf("old-server", "another-old-server"),
+                serversInOtherSubscriptions = emptySet(),
             ),
         )
     }
@@ -130,7 +130,7 @@ class ProfileReplacementTest {
             true,
             ProfileReplacement.shouldApplySnapshotSelection(
                 currentSelection = null,
-                currentSubscriptionServers = listOf("old-server"),
+                serversInOtherSubscriptions = emptySet(),
             ),
         )
     }
