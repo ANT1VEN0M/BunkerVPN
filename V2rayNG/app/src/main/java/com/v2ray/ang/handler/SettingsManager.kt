@@ -588,7 +588,12 @@ object SettingsManager {
             }
             val subId = profile.subscriptionId
             if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid")
+                if (MmkvManager.hasSubscriptionRecord(subId)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Hysteria2 migration found unreadable subscription $subId; will retry")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid")
+                }
                 continue
             }
             profile.pinnedCA256 = profile.pinSHA256
@@ -620,7 +625,12 @@ object SettingsManager {
             }
             val subId = profile.subscriptionId
             if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid")
+                if (MmkvManager.hasSubscriptionRecord(subId)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Proxy-chain migration found unreadable subscription $subId; will retry")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid")
+                }
                 continue
             }
             profile.proxyChainProfileList = profile.proxyChainProfiles
@@ -676,7 +686,12 @@ object SettingsManager {
         }
         subscriptionServerMap.forEach { (subId, serverGuids) ->
             if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
+                if (MmkvManager.hasSubscriptionRecord(subId)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Legacy index migration found unreadable subscription $subId; will retry")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
+                }
                 return@forEach
             }
             runCatching { MmkvManager.migrateLegacyServerIndexOnce(serverGuids, subId) }
