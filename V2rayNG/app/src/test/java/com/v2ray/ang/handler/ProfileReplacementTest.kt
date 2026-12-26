@@ -103,6 +103,13 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `interrupted restore aborts when its exact pinned snapshot is unavailable`() {
+        assertEquals(true, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(true, false))
+        assertEquals(false, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(true, true))
+        assertEquals(false, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(false, false))
+    }
+
+    @Test
     fun `snapshot restore rejects shared profile payloads`() {
         assertEquals(
             true,
