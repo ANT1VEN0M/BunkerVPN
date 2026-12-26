@@ -101,10 +101,15 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun update(subId: String, item: SubscriptionItem) {
         val idx = subscriptions.indexOfFirst { it.guid == subId }
-        if (idx >= 0 && MmkvManager.saveSubscriptionIfPresent(subId, item)) {
-            subscriptions[idx] = SubscriptionCache(subId, item)
-            SettingsChangeManager.makeSetupGroupTab()
+        if (idx < 0) return
+        if (!MmkvManager.saveSubscriptionIfPresent(subId, item)) {
+            LogUtil.e(AppConfig.TAG, "Subscription $subId disappeared before its edit could be saved")
+            toastError(R.string.toast_failure)
+            reload()
+            return
         }
+        subscriptions[idx] = SubscriptionCache(subId, item)
+        SettingsChangeManager.makeSetupGroupTab()
         _subsFlow.value = subscriptions.toList()
     }
 
@@ -124,10 +129,18 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     }
 
     fun move(fromPosition: Int, toPosition: Int) {
-        if (subscriptions.moveItem(fromPosition, toPosition)) {
+        val previousOrder = subscriptions.toList()
+        if (!subscriptions.moveItem(fromPosition, toPosition)) return
+        try {
             MmkvManager.encodeSubsList(subscriptions.mapTo(mutableListOf()) { it.guid })
             SettingsChangeManager.makeSetupGroupTab()
             _subsFlow.value = subscriptions.toList()
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to persist subscription order", error)
+            subscriptions.clear()
+            subscriptions.addAll(previousOrder)
+            _subsFlow.value = subscriptions.toList()
+            toastError(R.string.toast_failure)
         }
     }
 

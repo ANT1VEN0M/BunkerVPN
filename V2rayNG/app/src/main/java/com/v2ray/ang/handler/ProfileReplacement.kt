@@ -112,6 +112,19 @@ internal object ProfileReplacement {
     }
 
     /**
+     * Snapshot restore must not rewrite payloads that are also indexed by another subscription.
+     * Unknown ownership is treated as shared so recovery fails closed rather than corrupting
+     * another subscription's profile data.
+     */
+    fun hasSharedOrUnknownSnapshotProfiles(
+        snapshotServers: Collection<String>,
+        serversInOtherSubscriptions: Set<String>?,
+    ): Boolean {
+        if (serversInOtherSubscriptions == null) return true
+        return snapshotServers.any { it in serversInOtherSubscriptions }
+    }
+
+    /**
      * A snapshot may change the selected server only when the current selection is absent
      * or belongs to the subscription being restored. A selection from another subscription
      * must remain untouched.

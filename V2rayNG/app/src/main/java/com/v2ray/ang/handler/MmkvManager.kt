@@ -126,7 +126,8 @@ object MmkvManager {
         listed ||
             hasServerProfiles ||
             subStorage.containsKey(normalizedId) ||
-            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId)) ||
+            subscriptionSnapshotRepository.hasAny(normalizedId)
     }
 
     fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
@@ -183,6 +184,19 @@ object MmkvManager {
                 newRestoreMarker = "$latestSlot:${snapshot.generation}"
             }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
+
+            // Snapshot payloads are globally keyed by GUID. Refuse restore if any GUID is also
+            // indexed by another subscription, or if ownership cannot be established; otherwise
+            // restoring this subscription could silently overwrite another subscription's data.
+            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
+            if (ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
+                    snapshot.serverGuids,
+                    otherSubscriptionServers,
+                )
+            ) {
+                Log.w(TAG, "Snapshot restore rejected because profile ownership is shared or unreadable")
+                return@withProfileIndexLock false
+            }
 
             val indexKey = serverListKey(normalizedId)
             val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
@@ -259,7 +273,6 @@ object MmkvManager {
             )
 
             val previousSelection = getSelectServer()
-            val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
             if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, otherSubscriptionServers)) {
                 if (snapshot.selectedGuid != null) {
                     requireStorageWrite(
@@ -1224,7 +1237,7 @@ object MmkvManager {
      * @param guid The subscription GUID.
      * @param subItem The subscription item.
      */
-    fun encodeSubscription(guid: String, subItem: SubscriptionItem) {
+    fun encodeSubscription(guid: String, subItem: SubscriptionItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
             requireStorageWrite(
@@ -1240,6 +1253,7 @@ object MmkvManager {
                 )
             }
         }
+        return key
     }
 
     /**

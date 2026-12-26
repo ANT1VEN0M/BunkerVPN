@@ -74,6 +74,15 @@ internal class SubscriptionSnapshotRepository(
         return true
     }
 
+    /** Returns true when either encrypted slot exists, even if its payload is no longer readable. */
+    fun hasAny(subscriptionId: String): Boolean {
+        if (subscriptionId.isBlank()) return false
+        return runCatching {
+            store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A)) != null ||
+                store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B)) != null
+        }.getOrDefault(true)
+    }
+
     fun loadLatest(subscriptionId: String): SubscriptionSnapshot? {
         if (subscriptionId.isBlank()) return null
         return latestStoredSnapshot(subscriptionId)?.snapshot

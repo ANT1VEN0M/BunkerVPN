@@ -103,6 +103,39 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `snapshot restore rejects shared profile payloads`() {
+        assertEquals(
+            true,
+            ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
+                snapshotServers = listOf("shared", "private"),
+                serversInOtherSubscriptions = setOf("shared"),
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore rejects profile ownership when other indexes are unreadable`() {
+        assertEquals(
+            true,
+            ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
+                snapshotServers = listOf("profile"),
+                serversInOtherSubscriptions = null,
+            ),
+        )
+    }
+
+    @Test
+    fun `snapshot restore allows profiles owned only by the restored subscription`() {
+        assertEquals(
+            false,
+            ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
+                snapshotServers = listOf("one", "two"),
+                serversInOtherSubscriptions = emptySet(),
+            ),
+        )
+    }
+
+    @Test
     fun `snapshot restore does not override a selection from another subscription`() {
         assertEquals(
             false,

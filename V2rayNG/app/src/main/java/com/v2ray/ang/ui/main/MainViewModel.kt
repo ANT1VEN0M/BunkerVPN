@@ -924,8 +924,17 @@ class MainViewModel(
         val previousPersistenceJob = serverOrderPersistenceJobs[groupId]
         serverOrderPersistenceJobs[groupId] = viewModelScope.launch(ioDispatcher) {
             previousPersistenceJob?.join()
-            dataSource.encodeServerList(guids, groupId)
-            cacheMutex.withLock { groupDataCache[groupId] = servers }
+            try {
+                dataSource.encodeServerList(guids, groupId)
+                cacheMutex.withLock { groupDataCache[groupId] = servers }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to persist server order for group $groupId", error)
+                toastError(R.string.toast_failure)
+                cacheMutex.withLock { groupDataCache.remove(groupId) }
+                setupGroupTab(forceRefresh = true).join()
+            }
         }
     }
 

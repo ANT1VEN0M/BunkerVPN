@@ -275,6 +275,28 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository detects unreadable orphan snapshot blobs`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) { backing.remove(key) }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "last-good")))
+        val slot = repository.loadLatestSlot("sub-1")!!
+        val key = backing.keys.first { it.endsWith("_$slot") }
+        backing[key] = byteArrayOf(1, 2, 3) // The encrypted blob exists but cannot be decrypted.
+
+        assertTrue(repository.hasAny("sub-1"))
+        assertTrue(!repository.hasAny("sub-2"))
+    }
+
+    @Test
     fun `repository deletion removes both slots for one subscription only`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {
