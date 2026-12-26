@@ -50,13 +50,22 @@ object SettingsManager {
     private var runtimeSocksPort: Int? = null
 
     fun initApp(context: Context) {
-        ensureDefaultSettings()
-        ensureDefaultSubscription()
-        migrateLegacyBunkerSubscriptionUrl()
-        initRoutingRulesets(context)
-        migrateServerListToSubscriptions()
-        migrateHysteria2PinSHA256()
-        migrateProxyChainProfileList()
+        // Application.onCreate runs in the main, daemon, task and WorkManager processes.
+        // Storage failures must be logged and retried on a later initialization, not crash-loop
+        // every process before the user can open the app.
+        val steps = listOf<Pair<String, () -> Unit>>(
+            "default settings" to { ensureDefaultSettings() },
+            "default subscription" to { ensureDefaultSubscription() },
+            "legacy subscription URL migration" to { migrateLegacyBunkerSubscriptionUrl() },
+            "routing rulesets" to { initRoutingRulesets(context) },
+            "legacy server-list migration" to { migrateServerListToSubscriptions() },
+            "Hysteria2 migration" to { migrateHysteria2PinSHA256() },
+            "proxy-chain migration" to { migrateProxyChainProfileList() },
+        )
+        steps.forEach { (name, action) ->
+            runCatching { action() }
+                .onFailure { LogUtil.e(ANG_PACKAGE, "Initialization step failed ($name); it will be retried later", it) }
+        }
     }
 
     /**
@@ -637,55 +646,45 @@ object SettingsManager {
      * After migration, KEY_ANG_CONFIGS is removed.
      */
     private fun migrateServerListToSubscriptions() {
-        // Check if migration has already been done
         val migrationKey = "server_list_to_subscriptions_migrated"
-        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
-            return
-        }
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
 
-        // Ensure default subscription exists before migration
         ensureDefaultSubscription()
-
-        // Read existing server list from legacy KEY_ANG_CONFIGS
         val oldJson = MmkvManager.readLegacyServerList()
         if (oldJson.isNullOrBlank()) {
-            // No data to migrate, mark as done
-            MmkvManager.encodeSettings(migrationKey, true)
+            if (MmkvManager.encodeSettings(migrationKey, true)) MmkvManager.clearLegacyServerList()
             return
         }
 
-        val guids = JsonUtil.fromJsonSafe(oldJson, Array<String>::class.java) ?: run {
-            MmkvManager.encodeSettings(migrationKey, true)
+        val guids = JsonUtil.fromJsonSafe(oldJson, Array<String>::class.java)
+        if (guids == null) {
+            LogUtil.e(ANG_PACKAGE, "Legacy server list is unreadable; migration remains pending")
             return
         }
 
         val subscriptionServerMap = mutableMapOf<String, MutableList<String>>()
-
-        // Group servers by subscription (use default subscription for empty subscriptionId)
         guids.forEach { guid ->
             val config = decodeServerConfig(guid) ?: return@forEach
             val subId = config.subscriptionId.ifEmpty { DEFAULT_SUBSCRIPTION_ID }
-
             subscriptionServerMap.getOrPut(subId) { mutableListOf() }.add(guid)
         }
 
-        // Publish each index only when its owning subscription still exists. Orphaned
-        // legacy profiles are skipped; actual storage write failures leave the migration
-        // pending so another process/startup can retry instead of silently losing the index.
         var writeFailed = false
         subscriptionServerMap.forEach { (subId, serverGuids) ->
             if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
                 LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
                 return@forEach
             }
-            runCatching { MmkvManager.encodeServerList(serverGuids, subId) }
+            runCatching { MmkvManager.migrateLegacyServerIndexOnce(serverGuids, subId) }
                 .onFailure {
                     writeFailed = true
                     LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
                 }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && MmkvManager.encodeSettings(migrationKey, true)) {
+            MmkvManager.clearLegacyServerList()
+        }
     }
 
     /**
