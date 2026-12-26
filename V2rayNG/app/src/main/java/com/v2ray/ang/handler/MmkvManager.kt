@@ -46,6 +46,7 @@ object MmkvManager {
     private const val ID_SUB = "SUB"
     private const val ID_ASSET = "ASSET"
     private const val ID_SETTING = "SETTING"
+    private const val ID_SUBSCRIPTION_SNAPSHOT = "BUNKER_SUBSCRIPTION_SNAPSHOTS"
     private const val KEY_SELECTED_SERVER = "SELECTED_SERVER"
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
@@ -77,6 +78,15 @@ object MmkvManager {
     private val subStorage by lazy { MMKV.mmkvWithID(ID_SUB, MMKV.MULTI_PROCESS_MODE) }
     private val assetStorage by lazy { MMKV.mmkvWithID(ID_ASSET, MMKV.MULTI_PROCESS_MODE) }
     private val settingsStorage by lazy { MMKV.mmkvWithID(ID_SETTING, MMKV.MULTI_PROCESS_MODE) }
+    private val subscriptionSnapshotStorage by lazy {
+        MMKV.mmkvWithID(ID_SUBSCRIPTION_SNAPSHOT, MMKV.MULTI_PROCESS_MODE)
+    }
+    private val subscriptionSnapshotRepository by lazy {
+        SubscriptionSnapshotRepository(
+            store = MmkvSnapshotBlobStore(subscriptionSnapshotStorage),
+            cipher = SubscriptionSnapshotCipher(AndroidKeystoreSnapshotKeyProvider()),
+        )
+    }
 
     private inline fun <T> withProfileIndexLock(block: () -> T): T {
         return synchronized(mainStorage) {
@@ -87,6 +97,40 @@ object MmkvManager {
                 mainStorage.unlock()
             }
         }
+    }
+
+    private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        // The default bucket contains manually managed profiles, not a removable subscription.
+        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || serverGuids.isEmpty()) return true
+
+        val snapshotProfiles = serverGuids.map { guid ->
+            val profileJson = profileFullStorage.decodeString(guid) ?: return false
+            if (profileJson.isBlank() || JsonUtil.fromJsonSafe(profileJson, ProfileItem::class.java) == null) {
+                return false
+            }
+            val affiliationJson = serverAffStorage.decodeString(guid)
+            if (affiliationJson != null &&
+                JsonUtil.fromJsonSafe(affiliationJson, ServerAffiliationInfo::class.java) == null
+            ) {
+                return false
+            }
+            SubscriptionSnapshotProfile(
+                guid = guid,
+                profileJson = profileJson,
+                rawConfig = serverRawStorage.decodeString(guid),
+                affiliationJson = affiliationJson,
+            )
+        }
+
+        val snapshot = SubscriptionSnapshot(
+            subscriptionId = normalizedId,
+            createdAtMillis = System.currentTimeMillis(),
+            serverGuids = serverGuids,
+            profiles = snapshotProfiles,
+            selectedGuid = getSelectServer()?.takeIf { it in serverGuids },
+        )
+        return subscriptionSnapshotRepository.save(snapshot)
     }
 
     private fun removeProfilePayloads(guids: Collection<String>) {
@@ -359,6 +403,13 @@ object MmkvManager {
                     return@withProfileIndexLock false
                 }
             }
+            if (protectSubscriptionShrink && !append && replacedServers.isNotEmpty()) {
+                if (!saveSubscriptionSnapshot(subscriptionId, replacedServers)) {
+                    Log.w(TAG, "Rejected subscription replacement because a verified last-good snapshot could not be saved")
+                    return@withProfileIndexLock false
+                }
+            }
+
             val previousSelection = getSelectServer()
             val selectedProfile = if (!append &&
                 previousSelection != null &&
@@ -551,16 +602,20 @@ object MmkvManager {
      *
      * @return The number of server configurations removed.
      */
-    fun removeAllServer(): Int {
+    fun removeAllServer(): Int = withProfileIndexLock {
+        decodeSubscriptions().forEach { subscription ->
+            runCatching { subscriptionSnapshotRepository.delete(subscription.guid) }
+                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription", it) }
+        }
         val count = profileFullStorage.allKeys()?.count() ?: 0
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
         decodeSubscriptions().forEach { sub ->
-            encodeServerList(mutableListOf(), sub.guid)
+            persistServerList(emptyList(), sub.guid)
         }
-        return count
+        count
     }
 
     /**
@@ -708,13 +763,23 @@ object MmkvManager {
      * @param subid The subscription ID.
      */
     fun removeSubscription(subid: String) {
+        withProfileIndexLock {
+        runCatching { subscriptionSnapshotRepository.delete(subid) }
+            .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
         encodeSettings("user_deleted_sub_$subid", true)
         subStorage.remove(subid)
         val subsList = decodeSubsList()
         subsList.remove(subid)
-        encodeSubsList(subsList)
+        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList))
 
-        removeServerViaSubid(subid)
+        val serverList = decodeServerList(subid)
+        val selectedServer = getSelectServer()
+        if (selectedServer != null && selectedServer in serverList) {
+            mainStorage.remove(KEY_SELECTED_SERVER)
+        }
+        removeProfilePayloads(serverList)
+        persistServerList(emptyList(), subid)
+        }
     }
 
     /**
