@@ -176,6 +176,9 @@ object MmkvManager {
             var targetMarker: String? = null
             var targetSlot: String? = null
             if (snapshot == null) {
+                // A ready flag without its restore marker is residue from a crash during
+                // successful cleanup; it must not suppress the next reverse snapshot.
+                mainStorage.remove(backupReadyKey)
                 snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
                 targetSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
@@ -266,8 +269,10 @@ object MmkvManager {
                 protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
-            mainStorage.remove(restoreMarkerKey)
+            // Remove readiness first and the pin last. If interrupted between these writes,
+            // a retry still sees the pin and safely re-captures the already-restored state.
             mainStorage.remove(backupReadyKey)
+            mainStorage.remove(restoreMarkerKey)
             true
         }
     }.onFailure { error ->
