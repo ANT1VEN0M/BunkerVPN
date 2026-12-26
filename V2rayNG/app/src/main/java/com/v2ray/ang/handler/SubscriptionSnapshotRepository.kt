@@ -68,10 +68,30 @@ internal class SubscriptionSnapshotRepository(
 
     fun loadLatest(subscriptionId: String): SubscriptionSnapshot? {
         if (subscriptionId.isBlank()) return null
-        return readSlots(subscriptionId)
-            .maxWithOrNull(compareBy<StoredSnapshot> { it.snapshot.generation }.thenBy { it.snapshot.createdAtMillis })
+        return latestStoredSnapshot(subscriptionId)?.snapshot
+    }
+
+    fun loadLatestSlot(subscriptionId: String): String? {
+        if (subscriptionId.isBlank()) return null
+        return latestStoredSnapshot(subscriptionId)?.slot
+    }
+
+    fun loadExact(
+        subscriptionId: String,
+        slot: String,
+        generation: Long,
+    ): SubscriptionSnapshot? {
+        if (subscriptionId.isBlank() || slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)) {
+            return null
+        }
+        return readSlot(subscriptionId, slot)
+            ?.takeIf { it.snapshot.generation == generation }
             ?.snapshot
     }
+
+    private fun latestStoredSnapshot(subscriptionId: String): StoredSnapshot? =
+        readSlots(subscriptionId)
+            .maxWithOrNull(compareBy<StoredSnapshot> { it.snapshot.generation }.thenBy { it.snapshot.createdAtMillis })
 
     fun delete(subscriptionId: String) {
         if (subscriptionId.isBlank()) return
