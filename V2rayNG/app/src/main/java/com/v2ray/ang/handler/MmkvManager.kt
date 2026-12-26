@@ -110,8 +110,21 @@ object MmkvManager {
         val listed = mainStorage.decodeString(KEY_SUB_IDS)?.let { raw ->
             JsonUtil.fromJsonSafe(raw, Array<String>::class.java)?.contains(normalizedId) == true
         } ?: false
+        val indexKey = serverListKey(normalizedId)
+        val hasServerProfiles = if (!mainStorage.containsKey(indexKey)) {
+            false
+        } else {
+            // removeSubscription currently leaves an empty index after committing deletion.
+            // Treat a valid empty index as no artifact, but keep corrupt indexes visible so
+            // startup cleanup can log and retry safely instead of silently ignoring them.
+            val decoded = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(indexKey),
+            )
+            decoded == null || decoded.isNotEmpty()
+        }
         listed ||
-            mainStorage.containsKey(serverListKey(normalizedId)) ||
+            hasServerProfiles ||
             subStorage.containsKey(normalizedId) ||
             mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
     }
