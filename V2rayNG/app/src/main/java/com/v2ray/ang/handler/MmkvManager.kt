@@ -514,8 +514,9 @@ object MmkvManager {
             }
             if (protectSubscriptionShrink && !append && replacedServers.isNotEmpty()) {
                 if (!saveSubscriptionSnapshot(subscriptionId, replacedServers)) {
-                    Log.w(TAG, "Rejected subscription replacement because a verified last-good snapshot could not be saved")
-                    return@withProfileIndexLock false
+                    // The shrink guard remains active even when the optional backup cannot be stored.
+                    // A snapshot size/key/storage issue must not permanently block subscription updates.
+                    Log.w(TAG, "Last-good snapshot was not saved; continuing with subscription shrink protection")
                 }
             }
 
