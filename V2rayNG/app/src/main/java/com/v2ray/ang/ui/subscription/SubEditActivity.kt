@@ -38,6 +38,7 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.toLongEx
 import com.v2ray.ang.extension.toastSuccess
+import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
@@ -112,9 +113,17 @@ class SubEditActivity : BaseComponentActivity() {
     private fun deleteServer(): Boolean {
         if (editSubId.isNotEmpty()) {
             lifecycleScope.launch(Dispatchers.IO) {
-                SettingsManager.removeSubscriptionWithDefault(editSubId)
-                SettingsChangeManager.makeSetupGroupTab()
-                launch(Dispatchers.Main) { finish() }
+                val removed = runCatching {
+                    SettingsManager.removeSubscriptionWithDefault(editSubId)
+                    SettingsChangeManager.makeSetupGroupTab()
+                }
+                launch(Dispatchers.Main) {
+                    if (removed.isSuccess) {
+                        finish()
+                    } else {
+                        toastError(R.string.toast_failure)
+                    }
+                }
             }
         }
         return true
