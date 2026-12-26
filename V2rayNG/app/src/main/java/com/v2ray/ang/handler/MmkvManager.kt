@@ -158,7 +158,19 @@ object MmkvManager {
 
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
+            val appliedKey = snapshotRestoreAppliedKey(normalizedId)
             var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            var restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
+
+            // The profile/index restore may have completed just before the process died while
+            // releasing its markers. Finish cleanup without selecting the newer reverse snapshot
+            // as a fresh restore target.
+            if (pendingRestore == null && restoreAlreadyApplied) {
+                mainStorage.remove(backupReadyKey)
+                mainStorage.remove(appliedKey)
+                return@withProfileIndexLock false
+            }
+
             var snapshot = pendingRestore?.let { marker ->
                 val parts = marker.split(':')
                 val generation = parts.getOrNull(1)?.toLongOrNull()
@@ -167,9 +179,16 @@ object MmkvManager {
                 } else null
             }
             if (pendingRestore != null && snapshot == null) {
+                if (restoreAlreadyApplied) {
+                    mainStorage.remove(backupReadyKey)
+                    mainStorage.remove(restoreMarkerKey)
+                    mainStorage.remove(appliedKey)
+                    return@withProfileIndexLock false
+                }
                 Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
                 mainStorage.remove(restoreMarkerKey)
                 mainStorage.remove(backupReadyKey)
+                mainStorage.remove(appliedKey)
                 pendingRestore = null
             }
 
@@ -229,7 +248,7 @@ object MmkvManager {
 
             // A second marker records completion of the reverse snapshot. If the process dies
             // during capture, the next attempt retries it while the target slot remains pinned.
-            if (mainStorage.decodeBool(backupReadyKey, false).not()) {
+            if (!restoreAlreadyApplied && mainStorage.decodeBool(backupReadyKey, false).not()) {
                 if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
                     Log.w(TAG, "Current state could not be secured; aborting snapshot restore")
                     return@withProfileIndexLock false
@@ -269,10 +288,17 @@ object MmkvManager {
                 protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
-            // Remove readiness first and the pin last. If interrupted between these writes,
-            // a retry still sees the pin and safely re-captures the already-restored state.
+
+            // Mark data application complete before releasing either recovery marker. If the
+            // process dies during cleanup, the next call knows not to overwrite the reverse
+            // snapshot that still contains the pre-restore state.
+            requireStorageWrite(
+                mainStorage.encode(appliedKey, true),
+                "Failed to persist completed snapshot restore state",
+            )
             mainStorage.remove(backupReadyKey)
             mainStorage.remove(restoreMarkerKey)
+            mainStorage.remove(appliedKey)
             true
         }
     }.onFailure { error ->
@@ -281,6 +307,10 @@ object MmkvManager {
 
     private fun snapshotRestoreBackupReadyKey(subscriptionId: String): String {
         return "${snapshotRestoreMarkerKey(subscriptionId)}_BACKUP_READY"
+    }
+
+    private fun snapshotRestoreAppliedKey(subscriptionId: String): String {
+        return "${snapshotRestoreMarkerKey(subscriptionId)}_APPLIED"
     }
 
     private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
@@ -1264,6 +1294,7 @@ object MmkvManager {
                 .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
             mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
             mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
+            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
         }
     }
 
