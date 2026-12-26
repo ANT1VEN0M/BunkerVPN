@@ -58,11 +58,13 @@ This follow-up does not merge PR #39 or PR #40 and does not modify `main`.
 The dependent follow-up branch `fix/pr41-audit-followup` adds:
 
 - Best-effort handling for Hysteria2, proxy-chain, and legacy server-index migrations so
-  orphaned subscription references cannot crash startup processes.
+  orphaned subscription references cannot crash startup processes; real storage write failures
+  leave migration flags unset so a later startup can retry.
 - Error handling and group refresh when server-order persistence fails.
 - Visible handling of stale subscription edits and rollback of in-memory subscription order
   when persistence fails.
 - Cancellation of periodic work when a subscription no longer exists.
+- Return the generated ID for newly created subscriptions so their periodic updates are scheduled with the correct identifier.
 
 
 - Snapshot restore now rejects shared profile GUIDs, and fails closed when other-subscription ownership cannot be read, preventing a restore from overwriting payloads referenced by another subscription.
