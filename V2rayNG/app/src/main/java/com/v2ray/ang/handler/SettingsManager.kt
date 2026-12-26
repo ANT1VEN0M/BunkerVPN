@@ -672,8 +672,9 @@ object SettingsManager {
         MmkvManager.decodeSubscriptions().forEach { cache ->
             val normalized = cache.subscription.url?.trim()?.trimEnd('/')
             if (normalized == legacyUrl.trim().trimEnd('/')) {
-                cache.subscription.url = newUrl
-                encodeSubscription(cache.guid, cache.subscription)
+                MmkvManager.updateSubscriptionIfPresent(cache.guid) { subscription ->
+                    subscription.url = newUrl
+                }
             }
         }
         MmkvManager.encodeSettings(migrationKey, true)
