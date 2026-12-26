@@ -103,6 +103,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `interrupted restore aborts when its exact pinned snapshot is unavailable`() {
+        assertEquals(true, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(true, false))
+        assertEquals(false, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(true, true))
+        assertEquals(false, ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(false, false))
+    }
+
+    @Test
+    fun `snapshot failure blocks replacement only while recovery is pending`() {
+        assertEquals(true, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(true))
+        assertEquals(false, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(false))
+    }
+
+    @Test
     fun `snapshot restore rejects shared profile payloads`() {
         assertEquals(
             true,
@@ -340,6 +353,15 @@ class ProfileReplacementTest {
                 protectSubscriptionShrink = true,
             ),
         )
+    }
+
+    @Test
+    fun `legacy migration publishes only when the index key is absent`() {
+        assertEquals(true, ProfileReplacement.shouldPublishLegacyServerIndex(false, emptyList(), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, emptyList(), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, listOf("user-edited"), false))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(false, emptyList(), true))
+        assertEquals(false, ProfileReplacement.shouldPublishLegacyServerIndex(true, null, false))
     }
 
     @Test

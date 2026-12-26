@@ -23,6 +23,33 @@ internal object ProfileReplacement {
     }
 
     /**
+     * Legacy migration may publish only when the index key is absent and no per-sub
+     * completion marker exists. Even an existing empty index is treated as intentional.
+     */
+    fun shouldPublishLegacyServerIndex(
+        indexExists: Boolean,
+        existingIndex: List<String>?,
+        migrationCompleted: Boolean,
+    ): Boolean = !migrationCompleted && !indexExists && existingIndex != null && existingIndex.isEmpty()
+
+    /**
+     * An interrupted restore is bound to the exact slot and generation in its marker.
+     * If that pinned snapshot is unavailable, selecting the newest slot is unsafe: it may
+     * be the reverse snapshot captured from the pre-restore state. Keep the marker and abort.
+     */
+    fun shouldAbortRestoreWhenPinnedSnapshotMissing(
+        hasPendingRestoreMarker: Boolean,
+        pinnedSnapshotAvailable: Boolean,
+    ): Boolean = hasPendingRestoreMarker && !pinnedSnapshotAvailable
+
+    /**
+     * A failed optional snapshot must block replacement when recovery is already pending.
+     * Without a pending restore marker, snapshot storage failure remains non-fatal.
+     */
+    fun shouldAbortReplacementAfterSnapshotFailure(hasPendingRestoreMarker: Boolean): Boolean =
+        hasPendingRestoreMarker
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */

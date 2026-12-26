@@ -50,13 +50,22 @@ object SettingsManager {
     private var runtimeSocksPort: Int? = null
 
     fun initApp(context: Context) {
-        ensureDefaultSettings()
-        ensureDefaultSubscription()
-        migrateLegacyBunkerSubscriptionUrl()
-        initRoutingRulesets(context)
-        migrateServerListToSubscriptions()
-        migrateHysteria2PinSHA256()
-        migrateProxyChainProfileList()
+        // Application.onCreate runs in the main, daemon, task and WorkManager processes.
+        // Storage failures must be logged and retried on a later initialization, not crash-loop
+        // every process before the user can open the app.
+        val steps = listOf<Pair<String, () -> Unit>>(
+            "default settings" to { ensureDefaultSettings() },
+            "default subscription" to { ensureDefaultSubscription() },
+            "legacy subscription URL migration" to { migrateLegacyBunkerSubscriptionUrl() },
+            "routing rulesets" to { initRoutingRulesets(context) },
+            "legacy server-list migration" to { migrateServerListToSubscriptions() },
+            "Hysteria2 migration" to { migrateHysteria2PinSHA256() },
+            "proxy-chain migration" to { migrateProxyChainProfileList() },
+        )
+        steps.forEach { (name, action) ->
+            runCatching { action() }
+                .onFailure { LogUtil.e(ANG_PACKAGE, "Initialization step failed ($name); it will be retried later", it) }
+        }
     }
 
     /**
@@ -566,32 +575,44 @@ object SettingsManager {
             return
         }
 
-        val serverList = decodeAllServerList()
+        val serverList = MmkvManager.decodeAllServerListForMigration()
         var writeFailed = false
 
         for (guid in serverList) {
-            val profile = decodeServerConfig(guid) ?: continue
+            val profile = decodeServerConfig(guid)
+            if (profile == null) {
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Hysteria2 migration found unreadable profile $guid; will retry")
+                }
+                continue
+            }
             if (profile.configType != EConfigType.HYSTERIA2) {
                 continue
             }
             if (profile.pinSHA256.isNullOrEmpty() || !profile.pinnedCA256.isNullOrEmpty()) {
                 continue
             }
-            val subId = profile.subscriptionId
-            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping Hysteria2 migration for orphaned profile $guid")
-                continue
-            }
-            profile.pinnedCA256 = profile.pinSHA256
-            profile.pinSHA256 = null
-            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure {
-                    writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
+            // Profile migration writes the payload directly under the profile lock, so it
+            // remains safe even when its former subscription record has been removed.
+            runCatching {
+                MmkvManager.updateServerConfigIfPresent(guid) { current ->
+                    if (current.configType == EConfigType.HYSTERIA2 &&
+                        !current.pinSHA256.isNullOrEmpty() && current.pinnedCA256.isNullOrEmpty()
+                    ) {
+                        current.pinnedCA256 = current.pinSHA256
+                        current.pinSHA256 = null
+                    }
                 }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
+            }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
+            LogUtil.w(ANG_PACKAGE, "Could not persist Hysteria2 migration marker; it will be retried")
+        }
     }
 
     private fun migrateProxyChainProfileList() {
@@ -601,32 +622,44 @@ object SettingsManager {
             return
         }
 
-        val serverList = decodeAllServerList()
+        val serverList = MmkvManager.decodeAllServerListForMigration()
         var writeFailed = false
 
         for (guid in serverList) {
-            val profile = decodeServerConfig(guid) ?: continue
+            val profile = decodeServerConfig(guid)
+            if (profile == null) {
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Proxy-chain migration found unreadable profile $guid; will retry")
+                }
+                continue
+            }
             if (profile.proxyChainProfiles.isNullOrEmpty() || !profile.proxyChainProfileList.isNullOrEmpty()) {
                 continue
             }
-            val subId = profile.subscriptionId
-            if (subId.isNotBlank() && subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid")
-                continue
-            }
-            profile.proxyChainProfileList = profile.proxyChainProfiles
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-            profile.proxyChainProfiles = null
-            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
-                .onFailure {
-                    writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
+            // Profile migration writes the payload directly under the profile lock, so it
+            // remains safe even when its former subscription record has been removed.
+            runCatching {
+                MmkvManager.updateServerConfigIfPresent(guid) { current ->
+                    if (current.proxyChainProfiles.isNullOrEmpty().not() &&
+                        current.proxyChainProfileList.isNullOrEmpty()
+                    ) {
+                        current.proxyChainProfileList = current.proxyChainProfiles
+                            ?.split(",")
+                            ?.map { it.trim() }
+                            ?.filter { it.isNotEmpty() }
+                        current.proxyChainProfiles = null
+                    }
                 }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
+            }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
+            LogUtil.w(ANG_PACKAGE, "Could not persist proxy-chain migration marker; it will be retried")
+        }
     }
 
     /**
@@ -637,55 +670,62 @@ object SettingsManager {
      * After migration, KEY_ANG_CONFIGS is removed.
      */
     private fun migrateServerListToSubscriptions() {
-        // Check if migration has already been done
         val migrationKey = "server_list_to_subscriptions_migrated"
-        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
-            return
-        }
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
 
-        // Ensure default subscription exists before migration
         ensureDefaultSubscription()
-
-        // Read existing server list from legacy KEY_ANG_CONFIGS
         val oldJson = MmkvManager.readLegacyServerList()
         if (oldJson.isNullOrBlank()) {
-            // No data to migrate, mark as done
-            MmkvManager.encodeSettings(migrationKey, true)
+            if (MmkvManager.encodeSettings(migrationKey, true)) MmkvManager.clearLegacyServerList()
             return
         }
 
-        val guids = JsonUtil.fromJsonSafe(oldJson, Array<String>::class.java) ?: run {
-            MmkvManager.encodeSettings(migrationKey, true)
+        val guids = JsonUtil.fromJsonSafe(oldJson, Array<String>::class.java)
+        if (guids == null) {
+            LogUtil.e(ANG_PACKAGE, "Legacy server list is unreadable; migration remains pending")
             return
         }
 
         val subscriptionServerMap = mutableMapOf<String, MutableList<String>>()
-
-        // Group servers by subscription (use default subscription for empty subscriptionId)
-        guids.forEach { guid ->
-            val config = decodeServerConfig(guid) ?: return@forEach
-            val subId = config.subscriptionId.ifEmpty { DEFAULT_SUBSCRIPTION_ID }
-
-            subscriptionServerMap.getOrPut(subId) { mutableListOf() }.add(guid)
-        }
-
-        // Publish each index only when its owning subscription still exists. Orphaned
-        // legacy profiles are skipped; actual storage write failures leave the migration
-        // pending so another process/startup can retry instead of silently losing the index.
         var writeFailed = false
-        subscriptionServerMap.forEach { (subId, serverGuids) ->
-            if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
-                LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
+        guids.forEach { guid ->
+            val config = decodeServerConfig(guid)
+            if (config == null) {
+                if (MmkvManager.hasServerConfigRecord(guid)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Legacy profile $guid is unreadable; migration remains pending")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping legacy GUID $guid because its profile payload is already absent")
+                }
                 return@forEach
             }
-            runCatching { MmkvManager.encodeServerList(serverGuids, subId) }
-                .onFailure {
+            val subId = config.subscriptionId.ifEmpty { DEFAULT_SUBSCRIPTION_ID }
+            subscriptionServerMap.getOrPut(subId) { mutableListOf() }.add(guid)
+        }
+        subscriptionServerMap.forEach { (subId, serverGuids) ->
+            if (subId != DEFAULT_SUBSCRIPTION_ID && decodeSubscription(subId) == null) {
+                if (MmkvManager.hasSubscriptionRecord(subId)) {
                     writeFailed = true
-                    LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
+                    LogUtil.w(ANG_PACKAGE, "Legacy index migration found unreadable subscription $subId; will retry")
+                } else {
+                    LogUtil.w(ANG_PACKAGE, "Skipping legacy index migration for removed subscription $subId")
                 }
+                return@forEach
+            }
+            runCatching {
+                if (!MmkvManager.migrateLegacyServerIndexOnce(serverGuids, subId)) {
+                    writeFailed = true
+                    LogUtil.w(ANG_PACKAGE, "Legacy server index migration could not publish subscription $subId; will retry next startup")
+                }
+            }.onFailure {
+                writeFailed = true
+                LogUtil.e(ANG_PACKAGE, "Legacy server index migration could not save subscription $subId; will retry next startup", it)
+            }
         }
 
-        if (!writeFailed) MmkvManager.encodeSettings(migrationKey, true)
+        if (!writeFailed && MmkvManager.encodeSettings(migrationKey, true)) {
+            MmkvManager.clearLegacyServerList()
+        }
     }
 
     /**
@@ -701,12 +741,15 @@ object SettingsManager {
         MmkvManager.decodeSubscriptions().forEach { cache ->
             val normalized = cache.subscription.url?.trim()?.trimEnd('/')
             if (normalized == legacyUrl.trim().trimEnd('/')) {
-                MmkvManager.updateSubscriptionIfPresent(cache.guid) { subscription ->
+                val updated = MmkvManager.updateSubscriptionIfPresent(cache.guid) { subscription ->
                     subscription.url = newUrl
                 }
+                if (!updated) throw IllegalStateException("Could not migrate subscription URL for ${cache.guid}")
             }
         }
-        MmkvManager.encodeSettings(migrationKey, true)
+        if (!MmkvManager.encodeSettings(migrationKey, true)) {
+            throw IllegalStateException("Could not persist legacy subscription URL migration marker")
+        }
     }
 
     /**

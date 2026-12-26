@@ -51,6 +51,7 @@ import com.v2ray.ang.ui.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.compose.ServerSelectListDialog
 import com.v2ray.ang.ui.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.compose.verticalScrollbar
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,20 +103,26 @@ class SubEditActivity : BaseComponentActivity() {
             return false
         }
 
-        val savedSubId = if (editSubId.isEmpty()) {
-            MmkvManager.encodeSubscription(editSubId, subItem)
-        } else {
-            if (!MmkvManager.saveSubscriptionIfPresent(editSubId, subItem)) {
-                toastError(R.string.toast_failure)
-                return false
+        return try {
+            val savedSubId = if (editSubId.isEmpty()) {
+                MmkvManager.encodeSubscription(editSubId, subItem)
+            } else {
+                if (!MmkvManager.saveSubscriptionIfPresent(editSubId, subItem)) {
+                    toastError(R.string.toast_failure)
+                    return false
+                }
+                editSubId
             }
-            editSubId
+            SubscriptionUpdater.syncOne(subId = savedSubId)
+            SettingsChangeManager.makeSetupGroupTab()
+            toastSuccess(R.string.toast_success)
+            finish()
+            true
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to save subscription $editSubId", error)
+            toastError(R.string.toast_failure)
+            false
         }
-        SubscriptionUpdater.syncOne(subId = savedSubId)
-        SettingsChangeManager.makeSetupGroupTab()
-        toastSuccess(R.string.toast_success)
-        finish()
-        return true
     }
 
     private fun deleteServer(): Boolean {
@@ -126,7 +133,8 @@ class SubEditActivity : BaseComponentActivity() {
                     SettingsChangeManager.makeSetupGroupTab()
                 }
                 launch(Dispatchers.Main) {
-                    if (removed.isSuccess) {
+                    if (removed.isSuccess || !MmkvManager.hasSubscriptionRecord(editSubId)) {
+                        // The delete may have committed even if a later cleanup step failed.
                         finish()
                     } else {
                         toastError(R.string.toast_failure)

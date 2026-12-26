@@ -93,7 +93,11 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             _subsFlow.value = subscriptions.toList()
             true
         } catch (error: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to remove subscription $subId", error)
+            LogUtil.e(AppConfig.TAG, "Subscription removal may have committed before a follow-up step failed: $subId", error)
+            // Reload even on failure: deletion can commit before updater cancellation or
+            // default-subscription repair fails, and the in-memory list must not lie.
+            runCatching { reload() }
+                .onFailure { LogUtil.e(AppConfig.TAG, "Failed to reload subscriptions after removal error", it) }
             toastError(R.string.toast_failure)
             false
         }
@@ -102,10 +106,13 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     fun update(subId: String, item: SubscriptionItem) {
         val idx = subscriptions.indexOfFirst { it.guid == subId }
         if (idx < 0) return
-        if (!MmkvManager.saveSubscriptionIfPresent(subId, item)) {
-            LogUtil.e(AppConfig.TAG, "Subscription $subId disappeared before its edit could be saved")
+        val saved = runCatching { MmkvManager.saveSubscriptionIfPresent(subId, item) }
+            .onFailure { LogUtil.e(AppConfig.TAG, "Failed to persist subscription edit $subId", it) }
+            .getOrDefault(false)
+        if (!saved) {
             toastError(R.string.toast_failure)
-            reload()
+            runCatching { reload() }
+                .onFailure { LogUtil.e(AppConfig.TAG, "Failed to reload subscriptions after update error", it) }
             return
         }
         subscriptions[idx] = SubscriptionCache(subId, item)

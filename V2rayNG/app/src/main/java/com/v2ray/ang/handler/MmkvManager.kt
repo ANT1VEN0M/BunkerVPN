@@ -52,6 +52,7 @@ object MmkvManager {
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
+    private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
     private val recoveryHandler = object : MMKVHandler {
@@ -151,75 +152,66 @@ object MmkvManager {
     fun restoreLastGoodSnapshot(subscriptionId: String): Boolean = runCatching {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
-            // The default bucket also owns manually managed profiles; it is never eligible
-            // for subscription snapshot restore, even if a default subscription record exists.
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
 
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
+            val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
+            val appliedKey = snapshotRestoreAppliedKey(normalizedId)
             var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
+
+            // The applied marker is written only after every profile, index, selection and
+            // cleanup mutation has completed. If it survives a process death, only marker
+            // cleanup remains; do not re-run restore or overwrite the reverse snapshot.
+            if (restoreAlreadyApplied) {
+                mainStorage.remove(backupReadyKey)
+                mainStorage.remove(restoreMarkerKey)
+                mainStorage.remove(appliedKey)
+                return@withProfileIndexLock true
+            }
+
             var snapshot = pendingRestore?.let { marker ->
                 val parts = marker.split(':')
                 val generation = parts.getOrNull(1)?.toLongOrNull()
                 if (parts.size == 2 && generation != null) {
                     subscriptionSnapshotRepository.loadExact(normalizedId, parts[0], generation)
-                } else {
-                    null
-                }
+                } else null
             }
-            if (pendingRestore != null && snapshot == null) {
-                // The pinned generation may have expired or become unreadable. Release the stale
-                // pin and offer the newest remaining verified snapshot instead of bricking restore.
-                Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
-                mainStorage.remove(restoreMarkerKey)
-                pendingRestore = null
+            if (ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(
+                    hasPendingRestoreMarker = pendingRestore != null,
+                    pinnedSnapshotAvailable = snapshot != null,
+                )
+            ) {
+                // The exact target of an interrupted restore is unavailable. The other slot
+                // may contain the reverse snapshot of the pre-restore state, not Last-Good.
+                // Preserve all recovery markers and abort instead of guessing another target.
+                Log.e(TAG, "Pinned snapshot generation is unavailable; preserving restore markers and aborting")
+                return@withProfileIndexLock false
             }
-            var newRestoreMarker: String? = null
+
+            var targetMarker: String? = null
+            var targetSlot: String? = null
             if (snapshot == null) {
+                // A ready flag without its restore marker is residue from a crash during
+                // successful cleanup; it must not suppress the next reverse snapshot.
+                mainStorage.remove(backupReadyKey)
                 snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
-                val latestSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
+                targetSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
                     ?: return@withProfileIndexLock false
-                newRestoreMarker = "$latestSlot:${snapshot.generation}"
+                targetMarker = "$targetSlot:${snapshot.generation}"
             }
             if (!snapshot.validate(normalizedId)) return@withProfileIndexLock false
 
-            // Snapshot payloads are globally keyed by GUID. Refuse restore if any GUID is also
-            // indexed by another subscription, or if ownership cannot be established; otherwise
-            // restoring this subscription could silently overwrite another subscription's data.
             val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
-            if (ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(
-                    snapshot.serverGuids,
-                    otherSubscriptionServers,
-                )
-            ) {
+            if (ProfileReplacement.hasSharedOrUnknownSnapshotProfiles(snapshot.serverGuids, otherSubscriptionServers)) {
                 Log.w(TAG, "Snapshot restore rejected because profile ownership is shared or unreadable")
                 return@withProfileIndexLock false
             }
 
-            val indexKey = serverListKey(normalizedId)
-            val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
-                indexExists = mainStorage.containsKey(indexKey),
-                rawJson = mainStorage.decodeString(indexKey),
-            )
-            // A damaged current index must not make the last-good snapshot unusable.
-            // If it cannot be decoded, restore the verified snapshot but leave unknown payloads
-            // untouched because their ownership cannot be established safely.
-            val currentServers = decodedCurrentServers.orEmpty()
-            if (decodedCurrentServers == null) {
-                Log.w(TAG, "Current subscription index is unreadable; restoring snapshot without pruning unknown payloads")
-            }
-
-            // Save the current state only on the first attempt. The persisted marker pins
-            // the original target generation so a retry after a crash cannot toggle to this
-            // intermediate state or overwrite the last-good source snapshot.
-            if (pendingRestore == null && currentServers.isNotEmpty() &&
-                !saveSubscriptionSnapshot(normalizedId, currentServers)
-            ) {
-                Log.w(TAG, "Current state could not be secured before snapshot restore; proceeding with the verified snapshot")
-            }
-
+            // Fully decode and validate the target before changing either snapshot slot or marker.
             val decodedProfiles = linkedMapOf<String, ProfileItem>()
             for (entry in snapshot.profiles) {
                 val profile = JsonUtil.fromJsonSafe(entry.profileJson, ProfileItem::class.java)
@@ -232,68 +224,61 @@ object MmkvManager {
             }
             if (decodedProfiles.keys.toList() != snapshot.serverGuids) return@withProfileIndexLock false
 
-            // Persist the recovery marker only after the snapshot and every profile have been
-            // validated. A rejected/corrupt snapshot must not leave a pin that blocks future
-            // last-good captures indefinitely.
+            val indexKey = serverListKey(normalizedId)
+            val decodedCurrentServers = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(indexKey),
+                rawJson = mainStorage.decodeString(indexKey),
+            )
+            val currentServers = decodedCurrentServers.orEmpty()
+            if (decodedCurrentServers == null) {
+                Log.w(TAG, "Current subscription index is unreadable; restoring snapshot without pruning unknown payloads")
+            }
+
+            // Pin the original target BEFORE writing the reverse snapshot. A crash can therefore
+            // never make the newly captured current state look like the last-good restore target.
             if (pendingRestore == null) {
-                val marker = newRestoreMarker ?: return@withProfileIndexLock false
+                val marker = targetMarker ?: return@withProfileIndexLock false
                 requireStorageWrite(
                     mainStorage.encode(restoreMarkerKey, marker),
                     "Failed to persist snapshot restore marker",
+                )
+                pendingRestore = marker
+            }
+
+            // A second marker records completion of the reverse snapshot. If the process dies
+            // during capture, the next attempt retries it while the target slot remains pinned.
+            if (mainStorage.decodeBool(backupReadyKey, false).not()) {
+                if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
+                    Log.w(TAG, "Current state could not be secured; aborting snapshot restore")
+                    return@withProfileIndexLock false
+                }
+                requireStorageWrite(
+                    mainStorage.encode(backupReadyKey, true),
+                    "Failed to persist snapshot restore backup state",
                 )
             }
 
             // Write all payloads before publishing the restored index.
             for (entry in snapshot.profiles) {
-                requireStorageWrite(
-                    profileFullStorage.encode(entry.guid, entry.profileJson),
-                    "Failed to restore profile payload",
-                )
-                if (entry.rawConfig == null) {
-                    serverRawStorage.remove(entry.guid)
-                } else {
-                    requireStorageWrite(
-                        serverRawStorage.encode(entry.guid, entry.rawConfig),
-                        "Failed to restore raw profile payload",
-                    )
-                }
-                if (entry.affiliationJson == null) {
-                    serverAffStorage.remove(entry.guid)
-                } else {
-                    requireStorageWrite(
-                        serverAffStorage.encode(entry.guid, entry.affiliationJson),
-                        "Failed to restore profile affiliation",
-                    )
-                }
+                requireStorageWrite(profileFullStorage.encode(entry.guid, entry.profileJson), "Failed to restore profile payload")
+                if (entry.rawConfig == null) serverRawStorage.remove(entry.guid)
+                else requireStorageWrite(serverRawStorage.encode(entry.guid, entry.rawConfig), "Failed to restore raw profile payload")
+                if (entry.affiliationJson == null) serverAffStorage.remove(entry.guid)
+                else requireStorageWrite(serverAffStorage.encode(entry.guid, entry.affiliationJson), "Failed to restore profile affiliation")
             }
-
-            requireStorageWrite(
-                persistServerList(snapshot.serverGuids, normalizedId),
-                "Failed to publish restored subscription index",
-            )
+            requireStorageWrite(persistServerList(snapshot.serverGuids, normalizedId), "Failed to publish restored subscription index")
 
             val previousSelection = getSelectServer()
             if (ProfileReplacement.shouldApplySnapshotSelection(previousSelection, otherSubscriptionServers)) {
                 if (snapshot.selectedGuid != null) {
-                    requireStorageWrite(
-                        mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid),
-                        "Failed to restore selected profile",
-                    )
+                    requireStorageWrite(mainStorage.encode(KEY_SELECTED_SERVER, snapshot.selectedGuid), "Failed to restore selected profile")
                 } else {
                     mainStorage.remove(KEY_SELECTED_SERVER)
                 }
             }
 
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
-            // A GUID may also be indexed by another subscription without appearing in a group.
-            // If either ownership source is unreadable, keep all old payloads rather than guessing.
-            val safeGroupReferences = if (
-                otherSubscriptionServers == null || referencedByOtherGroups == null
-            ) {
-                null
-            } else {
-                referencedByOtherGroups
-            }
+            val safeGroupReferences = if (otherSubscriptionServers == null || referencedByOtherGroups == null) null else referencedByOtherGroups
             val removablePayloads = ProfileReplacement.findRemovablePayloads(
                 replacedServers = currentServers,
                 replacementServers = snapshot.serverGuids.toSet(),
@@ -302,12 +287,30 @@ object MmkvManager {
                 protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
+
+            // Mark data application complete before releasing either recovery marker. If the
+            // process dies during cleanup, the next call knows not to overwrite the reverse
+            // snapshot that still contains the pre-restore state.
+            requireStorageWrite(
+                mainStorage.encode(appliedKey, true),
+                "Failed to persist completed snapshot restore state",
+            )
+            mainStorage.remove(backupReadyKey)
             mainStorage.remove(restoreMarkerKey)
+            mainStorage.remove(appliedKey)
             true
         }
     }.onFailure { error ->
         Log.e(TAG, "Failed to restore last-good subscription snapshot", error)
     }.getOrDefault(false)
+
+    private fun snapshotRestoreBackupReadyKey(subscriptionId: String): String {
+        return "${snapshotRestoreMarkerKey(subscriptionId)}_BACKUP_READY"
+    }
+
+    private fun snapshotRestoreAppliedKey(subscriptionId: String): String {
+        return "${snapshotRestoreMarkerKey(subscriptionId)}_APPLIED"
+    }
 
     private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
         val normalizedId = getSubscriptionId(subscriptionId)
@@ -364,12 +367,11 @@ object MmkvManager {
             if (pinnedSnapshot != null) {
                 pinnedSlot = slot
             } else {
-                // A malformed marker or expired/corrupt pinned generation must not freeze
-                // capture forever. Release it and protect the newest remaining valid slot,
-                // allowing the other slot to receive a fresh snapshot.
-                Log.w(TAG, "Releasing stale snapshot restore marker before capture")
-                mainStorage.remove(markerKey)
-                pinnedSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
+                // A restore marker represents an interrupted recovery transaction. If its
+                // exact generation is unavailable, do not release it or guess another slot:
+                // that slot may contain the reverse snapshot from before the restore.
+                Log.e(TAG, "Pinned snapshot is unavailable; refusing to capture over recovery state")
+                return false
             }
         }
         return subscriptionSnapshotRepository.save(snapshot, protectedSlot = pinnedSlot)
@@ -494,6 +496,40 @@ object MmkvManager {
         return mainStorage.decodeString(KEY_ANG_CONFIGS)
     }
 
+    /**
+     * Publishes a legacy server index at most once per subscription. The completion marker
+     * and index write share the profile-index lock, so a retry cannot overwrite user edits.
+     */
+    fun migrateLegacyServerIndexOnce(serverList: MutableList<String>, subscriptionId: String): Boolean =
+        withProfileIndexLock {
+            val normalizedId = getSubscriptionId(subscriptionId)
+            val markerKey = "$KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX$normalizedId"
+            val completed = mainStorage.decodeBool(markerKey, false)
+            if (completed) return@withProfileIndexLock true
+            if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
+                return@withProfileIndexLock false
+            }
+
+            val indexKey = serverListKey(normalizedId)
+            val indexExists = mainStorage.containsKey(indexKey)
+            val existing = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = indexExists,
+                rawJson = mainStorage.decodeString(indexKey),
+            ) ?: throw ProfileStorageException("Cannot migrate legacy index over an unreadable subscription index")
+
+            if (ProfileReplacement.shouldPublishLegacyServerIndex(indexExists, existing, completed)) {
+                requireStorageWrite(persistServerList(serverList, normalizedId), "Failed to migrate legacy server index")
+            }
+            requireStorageWrite(mainStorage.encode(markerKey, true), "Failed to mark legacy server index migration")
+            true
+        }
+
+    fun clearLegacyServerList() {
+        withProfileIndexLock {
+            mainStorage.remove(KEY_ANG_CONFIGS)
+        }
+    }
+
 
     /**
      * Gets the selected server GUID.
@@ -560,20 +596,53 @@ object MmkvManager {
      * @return The list of all server GUIDs.
      */
     fun decodeAllServerList(): MutableList<String> {
-        val allServers = mutableListOf<String>()
-        val subsList = decodeSubsList()
+        val allServers = linkedSetOf<String>()
+        val subsList = decodeSubsList().toMutableSet()
+        subsList.add(DEFAULT_SUBSCRIPTION_ID)
 
-        // If DEFAULT_SUBSCRIPTION_ID is not in the subscriptions list, add its servers
-        if (!subsList.contains(DEFAULT_SUBSCRIPTION_ID)) {
-            allServers.addAll(decodeServerList(DEFAULT_SUBSCRIPTION_ID))
+        // Include orphaned indexes too: migration and cleanup must not silently miss profiles
+        // merely because a previous partial write removed their ID from SUB_IDS.
+        val indexedIds = mainStorage.allKeys().orEmpty()
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        (subsList + indexedIds).forEach { subscriptionId ->
+            allServers.addAll(decodeServerList(subscriptionId))
         }
+        return allServers.toMutableList()
+    }
 
-        // Add servers from all subscriptions
-        subsList.forEach { guid ->
-            allServers.addAll(decodeServerList(guid))
+    /**
+     * Strict migration-only enumeration. Unlike the UI convenience reader, this fails closed
+     * on unreadable subscription/index storage so a migration cannot mark itself complete after
+     * silently skipping an orphaned or corrupt server index.
+     */
+    fun decodeAllServerListForMigration(): MutableList<String> = withProfileIndexLock {
+        val allKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate server indexes for migration")
+        val listedIds = if (mainStorage.containsKey(KEY_SUB_IDS)) {
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot migrate with an unreadable subscription index")
+        } else {
+            emptyList()
         }
-
-        return allServers
+        val indexedIds = allKeys
+            .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
+            .filter { it.isNotBlank() }
+        val allServers = linkedSetOf<String>()
+        (listedIds + indexedIds + DEFAULT_SUBSCRIPTION_ID).distinct().forEach { subscriptionId ->
+            val key = serverListKey(subscriptionId)
+            if (!mainStorage.containsKey(key)) return@forEach
+            val serverIds = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(key),
+            ) ?: throw ProfileStorageException("Cannot migrate with an unreadable server index for $subscriptionId")
+            allServers.addAll(serverIds)
+        }
+        allServers.toMutableList()
     }
 
 
@@ -593,6 +662,30 @@ object MmkvManager {
         }
         return JsonUtil.fromJsonSafe(json, ProfileItem::class.java)
     }
+
+    /** Distinguishes a missing payload from a present but unreadable profile JSON. */
+    fun hasServerConfigRecord(guid: String): Boolean =
+        guid.isNotBlank() && profileFullStorage.containsKey(guid)
+
+    /**
+     * Performs a profile read-modify-write under the cross-process profile lock. Startup
+     * migrations run in several Android processes, so decoding and encoding in separate
+     * calls can otherwise overwrite each other's field updates.
+     */
+    fun updateServerConfigIfPresent(guid: String, transform: (ProfileItem) -> Unit): Boolean =
+        withProfileIndexLock {
+            if (guid.isBlank()) return@withProfileIndexLock false
+            val raw = profileFullStorage.decodeString(guid) ?: return@withProfileIndexLock false
+            val profile = JsonUtil.fromJsonSafe(raw, ProfileItem::class.java)
+                ?: throw ProfileStorageException("Cannot update unreadable profile $guid")
+            transform(profile)
+            requireStorageWrite(
+                profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
+                "Failed to update profile $guid",
+            )
+            true
+        }
+
 
 
     /**
@@ -703,8 +796,17 @@ object MmkvManager {
             }
             if (protectSubscriptionShrink && !append && replacedServers.isNotEmpty()) {
                 if (!saveSubscriptionSnapshot(subscriptionId, replacedServers)) {
-                    // The shrink guard remains active even when the optional backup cannot be stored.
-                    // A snapshot size/key/storage issue must not permanently block subscription updates.
+                    // A pending restore marker means the current state may be between recovery
+                    // phases. Do not replace it when the exact recovery snapshot cannot be secured.
+                    if (ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(
+                            hasPendingRestoreMarker = mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId)),
+                        )
+                    ) {
+                        Log.e(TAG, "Rejected subscription replacement while snapshot recovery is unresolved")
+                        return@withProfileIndexLock false
+                    }
+                    // Without pending recovery, optional backup failure does not disable the
+                    // independent subscription shrink guard.
                     Log.w(TAG, "Last-good snapshot was not saved; continuing with subscription shrink protection")
                 }
             }
@@ -1003,11 +1105,13 @@ object MmkvManager {
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
-        subscriptionIds.filterNot { it == DEFAULT_SUBSCRIPTION_ID }.forEach { subscriptionId ->
-            runCatching { subscriptionSnapshotRepository.delete(subscriptionId) }
-                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription $subscriptionId", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
-        }
+        // This store contains only encrypted subscription snapshots. Clear it wholesale so
+        // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
+        subscriptionSnapshotStorage.clearAll()
+        mainStorage.allKeys().orEmpty()
+            .filter { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+            .forEach(mainStorage::remove)
+        subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
         count
     }
 
@@ -1223,11 +1327,17 @@ object MmkvManager {
                 protectedServers = otherSubscriptionServers.orEmpty(),
             )
             removeProfilePayloads(removablePayloads)
+            // Keep the now-empty index visible until group-reference analysis has completed.
+            // Removing it earlier makes decodeServersReferencedByOtherGroups fail closed and
+            // would retain every payload as an orphan.
+            mainStorage.remove(serverIndexKey)
 
             // Delete the encrypted backup only after the subscription removal has committed.
             runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
                 .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
             mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
+            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
         }
     }
 
@@ -1240,17 +1350,35 @@ object MmkvManager {
     fun encodeSubscription(guid: String, subItem: SubscriptionItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
-            requireStorageWrite(
-                subStorage.encode(key, JsonUtil.toJson(subItem)),
-                "Failed to save subscription record",
-            )
-            val subsList = decodeSubsList()
-            if (!subsList.contains(key)) {
-                subsList.add(key)
+            val existedBefore = subStorage.containsKey(key)
+            try {
                 requireStorageWrite(
-                    mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
-                    "Failed to publish subscription index",
+                    subStorage.encode(key, JsonUtil.toJson(subItem)),
+                    "Failed to save subscription record",
                 )
+                val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
+                val subsList = if (indexExists) {
+                    ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = true,
+                        rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                    )?.toMutableList()
+                        ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+                } else {
+                    subStorage.allKeys()?.toMutableList()
+                        ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
+                }
+                if (!indexExists || !subsList.contains(key)) {
+                    if (!subsList.contains(key)) subsList.add(key)
+                    requireStorageWrite(
+                        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                        "Failed to publish subscription index",
+                    )
+                }
+            } catch (error: Throwable) {
+                // A failed index read or publication must not leave a newly-created, unreachable
+                // subscription record behind. Existing records are preserved unchanged.
+                if (!existedBefore) subStorage.remove(key)
+                throw error
             }
         }
         return key
@@ -1266,6 +1394,11 @@ object MmkvManager {
         val json = subStorage.decodeString(subscriptionId) ?: return null
         return JsonUtil.fromJsonSafe(json, SubscriptionItem::class.java)
     }
+
+    /** Distinguishes a missing subscription from a present but unreadable record. */
+    fun hasSubscriptionRecord(subscriptionId: String): Boolean =
+        subStorage.containsKey(getSubscriptionId(subscriptionId))
+
 
     /**
      * Updates an existing subscription without recreating a record that was deleted by

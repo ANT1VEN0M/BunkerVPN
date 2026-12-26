@@ -73,3 +73,43 @@ Native MMKV multi-process/crash integration coverage remains open; these changes
 claim to prove those behaviors. Legacy cleanup now also detects encrypted snapshot blobs
 for known legacy subscription IDs, including unreadable blobs, so they can be included in
 the guarded cleanup path.
+
+
+## PR #42 follow-up hardening (separate branch)
+
+Branch: `fix/pr42-audit-hardening`, based on PR #42 head
+`aafb3b9c907918296a2222d8c6959f002e8a99aa`.
+
+- Snapshot restore validates every profile before changing snapshot slots, persists the target slot/generation marker first, then captures the current state into the other slot. A separate backup-ready marker makes interrupted capture retryable; cleanup removes readiness before releasing the target pin.
+- Legacy server-index migration now uses a per-subscription completion marker under the same MMKV profile-index lock as index publication. Existing non-empty indexes are never overwritten by stale legacy data. The legacy source is removed only after all known entries are handled and the global migration flag is persisted.
+- Startup initialization isolates each step with logging so a storage write exception does not escape `Application.onCreate`; failed steps can retry on later initialization.
+- Subscription save UI catches storage exceptions. A newly-created subscription record is rolled back if publishing its ID into `SUB_IDS` fails.
+- WorkManager scheduling rechecks subscription existence after enqueue and cancels work published during a concurrent deletion.
+- Post-backup-restore initialization runs on IO rather than the UI thread.
+- `removeAllServer` clears the dedicated snapshot store wholesale and removes stale restore markers and empty server-index keys, including orphaned snapshot IDs.
+
+Still outstanding: instrumentation tests with real MMKV multi-process access, Keystore concurrency, and process termination at each restore/migration commit boundary. CI build success does not replace these tests.
+
+
+### Additional PR #43 crash-recovery and migration safeguards
+
+- Added a restore-applied marker written only after profile payloads, subscription index, selection and obsolete-payload cleanup have completed. If the process dies while releasing markers, the next call performs marker cleanup only and does not overwrite the reverse snapshot.
+- Legacy server-index migration now publishes only when the index key is absent. An existing empty index is treated as an intentional state and is never repopulated from stale legacy data.
+- Hysteria2 and proxy-chain migrations now update orphaned profile payloads directly under the profile-index lock; they no longer skip them merely because the former subscription record is gone.
+- Legacy migration distinguishes an already-absent profile payload from a present but unreadable payload. The former is skipped; the latter keeps migration pending.
+- A failed per-subscription migration result or failed completion-marker write keeps the global migration pending for retry.
+
+
+- Restore cleanup now writes an `_APPLIED` marker only after the data/index/selection mutation is complete. A retry that finds this marker performs marker cleanup only and never overwrites the pre-restore reverse snapshot.
+- Legacy index migration publishes only when the per-subscription index key is absent. An existing empty index is preserved as an intentional user state.
+- Subscription deletion keeps the empty index key until cross-subscription group references have been inspected, then removes it; this avoids turning cleanup into an unconditional fail-closed orphan leak.
+- Creating the first subscription initializes `SUB_IDS` from existing subscription records when the index key is absent. Corrupt existing `SUB_IDS` fails closed, and newly-created records are rolled back if index publication fails.
+- Profile migration now includes orphaned indexes and directly migrates orphaned profile payloads under the shared lock. Missing legacy payloads are skipped; present-but-unreadable payloads keep migration pending.
+
+
+- Added strict migration-only index enumeration under the shared lock. Corrupt `SUB_IDS`, unreadable `SUB_SERVERS_*`, or unavailable key enumeration now keeps Hysteria2/proxy-chain migration pending instead of silently marking it complete.
+- Subscription creation validates an existing `SUB_IDS` before publishing. If the key is absent, it seeds the new index from all existing subscription records and writes it even when the new ID is already in that seed list.
+- If first-time subscription storage or index publication fails, the newly created record is rolled back; existing records are not removed.
+
+
+- Interrupted restore markers are no longer discarded when their exact slot/generation is missing or corrupt. Snapshot capture now fails closed and preserves the marker; a remote subscription replacement is also rejected while recovery is unresolved and the replacement's snapshot cannot be secured. This prevents a refresh from silently overwriting a partially restored state or converting the reverse snapshot into an apparent Last-Good target.
