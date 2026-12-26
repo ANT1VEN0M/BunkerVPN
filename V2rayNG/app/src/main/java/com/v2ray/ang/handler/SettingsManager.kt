@@ -604,7 +604,8 @@ object SettingsManager {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
             profile.proxyChainProfiles = null
-            MmkvManager.encodeServerConfig(guid, profile)
+            runCatching { MmkvManager.encodeServerConfig(guid, profile) }
+                .onFailure { LogUtil.e(ANG_PACKAGE, "Skipping proxy-chain migration for orphaned profile $guid", it) }
         }
 
         MmkvManager.encodeSettings(migrationKey, true)
