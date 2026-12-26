@@ -159,14 +159,15 @@ object MmkvManager {
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
-            var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
-            var restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
+            val pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
 
-            // The profile/index restore may have completed just before the process died while
-            // releasing its markers. Finish cleanup without selecting the newer reverse snapshot
-            // as a fresh restore target.
-            if (pendingRestore == null && restoreAlreadyApplied) {
+            // The applied marker is written only after every profile, index, selection and
+            // cleanup mutation has completed. If it survives a process death, only marker
+            // cleanup remains; do not re-run restore or overwrite the reverse snapshot.
+            if (restoreAlreadyApplied) {
                 mainStorage.remove(backupReadyKey)
+                mainStorage.remove(restoreMarkerKey)
                 mainStorage.remove(appliedKey)
                 return@withProfileIndexLock false
             }
@@ -179,12 +180,6 @@ object MmkvManager {
                 } else null
             }
             if (pendingRestore != null && snapshot == null) {
-                if (restoreAlreadyApplied) {
-                    mainStorage.remove(backupReadyKey)
-                    mainStorage.remove(restoreMarkerKey)
-                    mainStorage.remove(appliedKey)
-                    return@withProfileIndexLock false
-                }
                 Log.w(TAG, "Pinned snapshot generation is unavailable; falling back to the latest valid snapshot")
                 mainStorage.remove(restoreMarkerKey)
                 mainStorage.remove(backupReadyKey)
@@ -248,7 +243,7 @@ object MmkvManager {
 
             // A second marker records completion of the reverse snapshot. If the process dies
             // during capture, the next attempt retries it while the target slot remains pinned.
-            if (!restoreAlreadyApplied && mainStorage.decodeBool(backupReadyKey, false).not()) {
+            if (mainStorage.decodeBool(backupReadyKey, false).not()) {
                 if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
                     Log.w(TAG, "Current state could not be secured; aborting snapshot restore")
                     return@withProfileIndexLock false
