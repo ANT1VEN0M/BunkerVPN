@@ -496,7 +496,14 @@ object MmkvManager {
      */
     fun encodeServerList(serverList: MutableList<String>, subscriptionId: String) {
         withProfileIndexLock {
-            persistServerList(serverList, subscriptionId)
+            val normalizedId = getSubscriptionId(subscriptionId)
+            if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
+                throw ProfileStorageException("Cannot publish a server index for a removed subscription")
+            }
+            requireStorageWrite(
+                persistServerList(serverList, normalizedId),
+                "Failed to publish server index",
+            )
         }
     }
 
@@ -570,13 +577,16 @@ object MmkvManager {
     fun encodeServerConfig(guid: String, config: ProfileItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
+            val subId = getSubscriptionId(config.subscriptionId)
+            if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
+                throw ProfileStorageException("Cannot add a profile to a removed subscription")
+            }
             requireStorageWrite(
                 profileFullStorage.encode(key, JsonUtil.toJson(config)),
                 "Failed to save profile payload",
             )
 
             // Use default subscription for servers without subscription
-            val subId = getSubscriptionId(config.subscriptionId)
             val serverList = decodeServerList(subId)
 
             if (!serverList.contains(key)) {
@@ -617,6 +627,14 @@ object MmkvManager {
         if (profiles.isEmpty()) return false
 
         return withProfileIndexLock {
+            val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
+            if (protectSubscriptionShrink &&
+                (normalizedSubscriptionId == DEFAULT_SUBSCRIPTION_ID ||
+                    !subStorage.containsKey(normalizedSubscriptionId))
+            ) {
+                Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
+                return@withProfileIndexLock false
+            }
             val replacedServers = if (append) {
                 emptyList()
             } else if (protectSubscriptionShrink) {
@@ -1212,6 +1230,29 @@ object MmkvManager {
     fun decodeSubscription(subscriptionId: String): SubscriptionItem? {
         val json = subStorage.decodeString(subscriptionId) ?: return null
         return JsonUtil.fromJsonSafe(json, SubscriptionItem::class.java)
+    }
+
+    /**
+     * Updates an existing subscription without recreating a record that was deleted by
+     * another process while a background refresh was running.
+     */
+    fun updateSubscriptionIfPresent(
+        subscriptionId: String,
+        transform: (SubscriptionItem) -> Unit,
+    ): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
+            return@withProfileIndexLock false
+        }
+        val raw = subStorage.decodeString(normalizedId) ?: return@withProfileIndexLock false
+        val item = JsonUtil.fromJsonSafe(raw, SubscriptionItem::class.java)
+            ?: return@withProfileIndexLock false
+        transform(item)
+        requireStorageWrite(
+            subStorage.encode(normalizedId, JsonUtil.toJson(item)),
+            "Failed to update existing subscription record",
+        )
+        true
     }
 
     /**
