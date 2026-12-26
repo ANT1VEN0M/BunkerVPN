@@ -14,6 +14,14 @@ class SubscriptionSnapshotCipherTest {
     private val cipher = SubscriptionSnapshotCipher(SnapshotKeyProvider { key })
 
     @Test
+    fun `does not create a replacement key when snapshot data may already exist`() {
+        assertTrue(SnapshotKeyPolicy.canCreateKey(false, false, false))
+        assertTrue(SnapshotKeyPolicy.canCreateKey(true, true, true))
+        assertTrue(!SnapshotKeyPolicy.canCreateKey(false, true, false))
+        assertTrue(!SnapshotKeyPolicy.canCreateKey(false, false, true))
+    }
+
+    @Test
     fun `encrypts and decrypts a snapshot`() {
         val plaintext = """{"subscriptionId":"sub-1","serverGuids":["a","b"]}""".toByteArray()
 
