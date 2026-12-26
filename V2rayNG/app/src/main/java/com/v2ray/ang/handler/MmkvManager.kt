@@ -779,18 +779,26 @@ object MmkvManager {
      * @return The number of server configurations removed.
      */
     fun removeAllServer(): Int = withProfileIndexLock {
-        decodeSubscriptions().forEach { subscription ->
-            runCatching { subscriptionSnapshotRepository.delete(subscription.guid) }
-                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(subscription.guid))
+        val subscriptions = decodeSubscriptions()
+
+        // Clear every subscription index first. A failed index write must not be followed by
+        // deleting the profile payloads that the still-published index references.
+        subscriptions.forEach { subscription ->
+            requireStorageWrite(
+                persistServerList(emptyList(), subscription.guid),
+                "Failed to clear server index for subscription ${subscription.guid}",
+            )
         }
+
         val count = profileFullStorage.allKeys()?.count() ?: 0
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
-        decodeSubscriptions().forEach { sub ->
-            persistServerList(emptyList(), sub.guid)
+        subscriptions.forEach { subscription ->
+            runCatching { subscriptionSnapshotRepository.delete(subscription.guid) }
+                .onFailure { Log.w(TAG, "Failed to remove snapshot for cleared subscription", it) }
+            mainStorage.remove(snapshotRestoreMarkerKey(subscription.guid))
         }
         count
     }
@@ -941,29 +949,52 @@ object MmkvManager {
      */
     fun removeSubscription(subid: String) {
         withProfileIndexLock {
-            encodeSettings("user_deleted_sub_$subid", true)
-            subStorage.remove(subid)
-            val subsList = decodeSubsList()
-            subsList.remove(subid)
-            requireStorageWrite(
-                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
-                "Failed to remove subscription index entry",
-            )
+            val normalizedId = getSubscriptionId(subid)
+            if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
 
-            val serverList = decodeServerList(subid)
+            val serverList = decodeServerList(normalizedId)
+            val subsList = decodeSubsList()
+            val updatedSubsList = subsList.filterNot { it == normalizedId }
+
+            // Commit indexes before deleting payloads. If either write fails, profile data and
+            // the encrypted snapshot remain available for recovery.
+            requireStorageWrite(
+                persistServerList(emptyList(), normalizedId),
+                "Failed to clear removed subscription server index",
+            )
+            if (!mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(updatedSubsList))) {
+                // Best-effort rollback of the first index write; never delete payloads here.
+                runCatching {
+                    requireStorageWrite(
+                        persistServerList(serverList, normalizedId),
+                        "Failed to restore subscription server index",
+                    )
+                }.onFailure { Log.e(TAG, "Failed to roll back subscription index after removal error", it) }
+                throw ProfileStorageException("Failed to remove subscription index entry")
+            }
+
+            encodeSettings("user_deleted_sub_$normalizedId", true)
+            subStorage.remove(normalizedId)
             val selectedServer = getSelectServer()
             if (selectedServer != null && selectedServer in serverList) {
                 mainStorage.remove(KEY_SELECTED_SERVER)
             }
-            removeProfilePayloads(serverList)
-            requireStorageWrite(
-                persistServerList(emptyList(), subid),
-                "Failed to clear removed subscription server index",
+
+            // Preserve payloads referenced by groups in other subscriptions. If another index is
+            // unreadable, fail closed and leave the payloads orphaned rather than breaking groups.
+            val referencedByOtherGroups = decodeServersReferencedByOtherGroups(normalizedId)
+            val removablePayloads = ProfileReplacement.findRemovablePayloads(
+                replacedServers = serverList,
+                replacementServers = emptySet(),
+                protectedServer = null,
+                serversReferencedByOtherGroups = referencedByOtherGroups,
             )
+            removeProfilePayloads(removablePayloads)
+
             // Delete the encrypted backup only after the subscription removal has committed.
-            runCatching { subscriptionSnapshotRepository.delete(subid) }
+            runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
                 .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(subid))
+            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
         }
     }
 
