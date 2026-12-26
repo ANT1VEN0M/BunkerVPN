@@ -850,12 +850,15 @@ object MmkvManager {
      * @param testResult The test delay in milliseconds.
      */
     fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
-        if (guid.isBlank()) {
-            return
+        if (guid.isBlank()) return
+        withProfileIndexLock {
+            val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+            aff.testDelayMillis = testResult
+            requireStorageWrite(
+                serverAffStorage.encode(guid, JsonUtil.toJson(aff)),
+                "Failed to save server test result",
+            )
         }
-        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
-        aff.testDelayMillis = testResult
-        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
     /**
@@ -864,10 +867,16 @@ object MmkvManager {
      * @param keys The list of server GUIDs.
      */
     fun clearAllTestDelayResults(keys: List<String>?) {
-        keys?.forEach { key ->
-            decodeServerAffiliationInfo(key)?.let { aff ->
-                aff.testDelayMillis = 0
-                serverAffStorage.encode(key, JsonUtil.toJson(aff))
+        if (keys.isNullOrEmpty()) return
+        withProfileIndexLock {
+            keys.forEach { key ->
+                decodeServerAffiliationInfo(key)?.let { aff ->
+                    aff.testDelayMillis = 0
+                    requireStorageWrite(
+                        serverAffStorage.encode(key, JsonUtil.toJson(aff)),
+                        "Failed to clear server test result",
+                    )
+                }
             }
         }
     }
