@@ -77,11 +77,13 @@ internal object ProfileReplacement {
         replacementServers: Set<String>,
         protectedServer: String?,
         serversReferencedByOtherGroups: Set<String>?,
+        protectedServers: Set<String> = emptySet(),
     ): Set<String> {
         if (serversReferencedByOtherGroups == null) return emptySet()
 
         return replacedServers.filterTo(linkedSetOf()) { guid ->
             guid != protectedServer &&
+                    guid !in protectedServers &&
                     guid !in replacementServers &&
                     guid !in serversReferencedByOtherGroups
         }
