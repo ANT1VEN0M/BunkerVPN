@@ -116,9 +116,12 @@ internal object ProfileReplacement {
      */
     fun shouldApplySnapshotSelection(
         currentSelection: String?,
-        currentSubscriptionServers: Collection<String>,
+        serversInOtherSubscriptions: Set<String>?,
     ): Boolean {
-        return currentSelection == null || currentSelection in currentSubscriptionServers
+        if (currentSelection == null) return true
+        // Unknown indexes mean ownership cannot be established safely; leave selection alone.
+        if (serversInOtherSubscriptions == null) return false
+        return currentSelection !in serversInOtherSubscriptions
     }
 
     /**
