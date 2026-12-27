@@ -206,3 +206,7 @@ the `PREPARED` versus `COMMITTED` remove-all journal. These are policy tests, no
 integration tests. Real MMKV multi-process contention, Keystore concurrency, and process-kill
 testing at each transaction boundary remain outstanding; a green build must not be interpreted
 as proof of those behaviors.
+
+### Roll back both subscription stores on failed publication
+
+Subscription creation/replacement now captures the exact pre-write `SUB_IDS` value and whether the key existed before changing either store. If index publication fails, it restores or removes the index to match that original state, verifies the read-back, and then restores the previous subscription JSON or removes a partially-created record. Rollback failures are attached to the original error and logged; the operation never reports success when either side cannot be verified.
