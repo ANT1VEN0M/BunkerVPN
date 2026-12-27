@@ -175,6 +175,10 @@ object MmkvManager {
                 .map { it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
                 .filter { it.isNotBlank() }
                 .distinct()
+            val listedSubscriptionIds = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot inspect subscription index during orphan restore cleanup")
             val restoreOnlyIds = keys
                 .filter {
                     it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
@@ -183,7 +187,21 @@ object MmkvManager {
                 .map { it.removePrefix(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
                 .filter { it.isNotBlank() && it !in deletionIds }
                 .distinct()
-                .filter { !subStorage.containsKey(it) }
+                .filter { id ->
+                    if (subStorage.containsKey(id) || id in listedSubscriptionIds) {
+                        false
+                    } else {
+                        val indexKey = serverListKey(id)
+                        if (!mainStorage.containsKey(indexKey)) true
+                        else {
+                            val index = ProfileReplacement.decodeExistingServerIndex(
+                                indexExists = true,
+                                rawJson = mainStorage.decodeString(indexKey),
+                            ) ?: throw ProfileStorageException("Cannot inspect orphan server index for $id")
+                            index.isEmpty()
+                        }
+                    }
+                }
             // A pre-mutation marker is not proof that deletion committed. Keep a still-present
             // subscription intact after a failed user deletion; a later explicit retry can resume it.
             deletionIds.filter { id ->
@@ -214,6 +232,15 @@ object MmkvManager {
             try {
                 withProfileIndexLock {
                     if (subStorage.containsKey(subscriptionId)) return@withProfileIndexLock
+                    val indexKey = serverListKey(subscriptionId)
+                    if (mainStorage.containsKey(indexKey)) {
+                        val index = ProfileReplacement.decodeExistingServerIndex(
+                            indexExists = true,
+                            rawJson = mainStorage.decodeString(indexKey),
+                        ) ?: throw ProfileStorageException("Cannot inspect orphan server index for $subscriptionId")
+                        if (index.isNotEmpty()) return@withProfileIndexLock
+                        mainStorage.remove(indexKey)
+                    }
                     subscriptionSnapshotRepository.delete(subscriptionId)
                     val restoreKey = snapshotRestoreMarkerKey(subscriptionId)
                     mainStorage.remove("${restoreKey}_BACKUP_READY")
@@ -1585,10 +1612,16 @@ object MmkvManager {
                         ?: throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
                 }
             } else indexServerList
-            val subsList = ProfileReplacement.decodeExistingServerIndex(
-                indexExists = mainStorage.containsKey(KEY_SUB_IDS),
-                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-            ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
+            val subsIndexExists = mainStorage.containsKey(KEY_SUB_IDS)
+            val subsList = if (subsIndexExists) {
+                ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = true,
+                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
+            } else {
+                subStorage.allKeys()?.toList()
+                    ?: throw ProfileStorageException("Cannot rebuild a missing subscription index during deletion")
+            }
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
             // Publish the durable cleanup marker BEFORE the first index mutation. A process
