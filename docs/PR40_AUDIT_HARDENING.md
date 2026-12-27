@@ -142,3 +142,8 @@ The cleanup marker is written before the first server-index mutation, not merely
 ### Interrupted subscription deletion recovery
 
 Startup now resumes deletion intents recorded by the dedicated cleanup marker instead of treating a still-present subscription record as a reason to skip cleanup. The marker stores the original server GUID list before the first index mutation, allowing a retry to finish payload cleanup even if the published server index was already emptied before process death. Restore-only markers remain a separate state and are never interpreted as deletion requests. Cleanup retries run outside the marker-enumeration lock and enter the normal locked deletion path, avoiding nested acquisition of the profile-index lock.
+
+
+### Resumable remove-all operation
+
+`removeAllServer()` now writes a durable `BUNKER_REMOVE_ALL_PENDING` intent before the first index mutation. Startup checks the marker before per-subscription cleanup and retries the same bulk clear. The marker is removed only after the profile, affiliation, raw-config and encrypted snapshot stores are verified empty and subscription indexes/cleanup markers are cleared. If an index write or store clear is interrupted, the marker remains for the next startup attempt. This is intentionally idempotent: the operation clears server profiles, not subscription definitions.
