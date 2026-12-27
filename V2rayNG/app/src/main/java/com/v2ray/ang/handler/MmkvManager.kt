@@ -164,6 +164,25 @@ object MmkvManager {
         mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
     }
 
+    /** Safe, non-secret state label for the recovery UI. */
+    fun getPendingRemoveAllRecoveryState(): String? = withProfileIndexLock {
+        if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return@withProfileIndexLock null
+        when (mainStorage.decodeString(KEY_REMOVE_ALL_PENDING)) {
+            "PREPARED" -> "PREPARED"
+            "COMMITTED" -> "COMMITTED"
+            null -> "UNREADABLE"
+            else -> "UNKNOWN"
+        }
+    }
+
+    /** Retries only an already-pending transaction; it must never start a fresh remove-all. */
+    fun retryPendingRemoveAllRecovery(): Boolean = runCatching {
+        removeAllServer(recoveryOnly = true)
+        true
+    }.onFailure { error ->
+        Log.e(TAG, "Pending remove-all recovery could not be completed", error)
+    }.getOrDefault(false)
+
     /**
      * Retries snapshot cleanup left behind by a process death or a failed subscription delete.
      * A restore marker is retained until both encrypted slots have been removed successfully.
@@ -1397,8 +1416,11 @@ object MmkvManager {
      *
      * @return The number of server configurations removed.
      */
-    fun removeAllServer(): Int = withProfileIndexLock {
+    fun removeAllServer(recoveryOnly: Boolean = false): Int = withProfileIndexLock {
         val removeAllMarkerExists = mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
+        if (recoveryOnly && !removeAllMarkerExists) {
+            throw ProfileStorageException("No pending remove-all transaction exists to recover")
+        }
         val removeAllMarkerState = if (removeAllMarkerExists) {
             mainStorage.decodeString(KEY_REMOVE_ALL_PENDING)
                 ?: throw ProfileStorageException("Remove-all journal is unreadable; refusing destructive recovery")
