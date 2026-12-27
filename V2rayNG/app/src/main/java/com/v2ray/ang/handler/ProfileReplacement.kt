@@ -45,6 +45,14 @@ internal object ProfileReplacement {
     /** A marker key is pending even when its value cannot be decoded. */
     fun hasPendingRestore(hasMarkerKey: Boolean): Boolean = hasMarkerKey
 
+    /** A subscription deletion is resumed automatically only after its record is gone. */
+    fun shouldResumeSubscriptionDeletion(cleanupMarkerExists: Boolean, subscriptionRecordExists: Boolean): Boolean =
+        cleanupMarkerExists && !subscriptionRecordExists
+
+    /** Only an explicit committed journal authorizes startup to finish a global destructive clear. */
+    fun shouldResumeRemoveAll(markerExists: Boolean, markerValue: String?): Boolean =
+        markerExists && markerValue == "COMMITTED"
+
     /** Every profile replacement path must stop while a restore transaction is pending. */
     fun shouldBlockProfileReplacement(hasPendingRestoreMarker: Boolean): Boolean =
         hasPendingRestoreMarker
