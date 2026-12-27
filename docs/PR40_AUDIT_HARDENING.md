@@ -113,3 +113,19 @@ Still outstanding: instrumentation tests with real MMKV multi-process access, Ke
 
 
 - Interrupted restore markers are no longer discarded when their exact slot/generation is missing or corrupt. Snapshot capture now fails closed and preserves the marker; a remote subscription replacement is also rejected while recovery is unresolved and the replacement's snapshot cannot be secured. This prevents a refresh from silently overwriting a partially restored state or converting the reverse snapshot into an apparent Last-Good target.
+
+
+## PR #43 independent audit follow-up
+
+Branch: `fix/pr43-audit-findings`, based on PR #43 head
+`190f488af05e6e10591f5f0e13d000b828b89690`.
+
+- `encodeSubscription` now validates the existing `SUB_IDS` index before replacing a stored subscription payload. If a later write fails, the previous JSON payload is restored; a new record is removed on failure.
+- All profile replacement paths now reject work while a restore marker exists, including manual imports that bypass the remote shrink guard.
+- Restore treats marker-key presence as pending recovery even when the marker value cannot be decoded. Snapshot capture also fails closed on malformed marker values.
+- Last-Good preview is hidden while recovery is pending. A confirmed recovery-reset action explicitly deletes both encrypted snapshots before clearing markers; if deletion fails, the markers remain and replacement stays blocked.
+- Subscription deletion no longer clears recovery markers after a failed snapshot deletion. A startup cleanup pass retries orphan snapshot deletion using those retained markers.
+- `removeAllServer` also removes legacy per-subscription migration markers. Subscription-index rollback failure is surfaced and payload deletion is skipped.
+- Initial subscription update scheduling is now best-effort after the subscription record is committed, preventing a scheduling exception from leaving the editor open and allowing duplicate creation.
+
+Still outstanding: device-level MMKV multi-process and Keystore tests, forced process termination at each recovery boundary, and end-to-end UI validation on Android. Build/CI success alone does not establish those guarantees.
