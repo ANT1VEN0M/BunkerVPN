@@ -45,6 +45,10 @@ internal object ProfileReplacement {
     /** A marker key is pending even when its value cannot be decoded. */
     fun hasPendingRestore(hasMarkerKey: Boolean): Boolean = hasMarkerKey
 
+    /** Whether the subscription index needs publication based on its pre-write state. */
+    fun shouldPublishSubscriptionIndex(indexExists: Boolean, subscriptionAlreadyListed: Boolean): Boolean =
+        !indexExists || !subscriptionAlreadyListed
+
     /** A subscription deletion is resumed automatically only after its record is gone. */
     fun shouldResumeSubscriptionDeletion(cleanupMarkerExists: Boolean, subscriptionRecordExists: Boolean): Boolean =
         cleanupMarkerExists && !subscriptionRecordExists
