@@ -1597,8 +1597,17 @@ object MmkvManager {
 
     /** Must be called while holding the profile-index lock. */
     private fun hasPendingSnapshotRestoreLocked(subscriptionId: String): Boolean {
-        return mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) ||
-            hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
+        if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return true
+        // Some callers update metadata by GUID and may not be able to resolve ownership
+        // while a restore is between index phases. During recovery, block mutations globally
+        // rather than allowing an unknown-owner GUID to bypass the per-subscription guard.
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot inspect snapshot recovery markers before profile mutation")
+        val anyRestorePending = keys.any {
+            it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
+        }
+        return anyRestorePending || hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
     }
 
     /** Marker-only query used by the recovery UI; global clear is not a per-subscription restore. */
