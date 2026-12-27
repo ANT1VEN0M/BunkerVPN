@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class LastGoodSnapshotInfo(
     val createdAtMillis: Long,
@@ -59,16 +61,27 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         snapshotPreviewJob?.cancel()
         val subscriptionIds = subscriptions.map { it.guid }
         snapshotPreviewJob = viewModelScope.launch(Dispatchers.IO) {
-            val previews = buildMap {
-                subscriptionIds.forEach { id ->
-                    MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
-                        put(id, LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount))
+            try {
+                val previews = buildMap {
+                    subscriptionIds.forEach { id ->
+                        currentCoroutineContext().ensureActive()
+                        MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
+                            put(id, LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount))
+                        }
                     }
                 }
+                val pending = subscriptionIds.filterTo(linkedSetOf(), MmkvManager::hasPendingSnapshotRestore)
+                currentCoroutineContext().ensureActive()
+                _lastGoodSnapshots.value = previews
+                _pendingSnapshotRecoveries.value = pending
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to refresh subscription snapshot state", error)
+                currentCoroutineContext().ensureActive()
+                _lastGoodSnapshots.value = emptyMap()
+                _pendingSnapshotRecoveries.value = emptySet()
             }
-            val pending = subscriptionIds.filterTo(linkedSetOf(), MmkvManager::hasPendingSnapshotRestore)
-            _lastGoodSnapshots.value = previews
-            _pendingSnapshotRecoveries.value = pending
         }
     }
 
@@ -82,6 +95,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 reload()
             } else {
                 toastError(R.string.toast_snapshot_recovery_discard_failed)
+                reload()
             }
         }
     }
