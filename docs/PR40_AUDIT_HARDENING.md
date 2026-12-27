@@ -267,12 +267,16 @@ cleanup marker is removed last. Startup rollback accepts the legacy boolean clea
 only when it decodes to true and the still-present index contains a recoverable non-empty GUID
 list. It does not claim to reconstruct GUIDs from an already-cleared legacy index.
 
-The subscriptions screen now exposes the remove-all journal state and a guarded retry action.
+The subscriptions screen exposes the remove-all journal state and a guarded retry action.
 The retry API requires a marker to still exist, so it cannot accidentally start a new remove-all.
 A valid `PREPARED` journal rolls back and a valid `COMMITTED` journal resumes the user's
-previously committed clear. Unknown or unreadable journals remain fail-closed; a safe
-payload-preserving recovery path for damaged remove-all backups is still under design and must
-not be replaced by simply deleting the barrier.
+previously committed clear. Unknown or unreadable journals remain fail-closed during automatic
+recovery. For a damaged journal that cannot be repaired, the UI now offers a separate,
+confirmation-gated emergency action that **finishes deleting all server profiles**, raw configs,
+affiliation/ping data, and encrypted snapshots, then removes the barrier only after read-back
+verification. Subscription records and their URLs are retained. This is intentionally
+destructive and is not presented as a data-preserving repair; it exists so a corrupted journal
+cannot permanently lock the app after the user explicitly confirms the full profile wipe.
 
 After a committed remove-all, cleanup enumerates and verifies every remaining
 `SUB_SERVERS_*` key directly, including malformed keys with an empty suffix, so such a key
@@ -282,3 +286,17 @@ Unit tests now exercise strict index decoding for absent, intentionally empty, m
 wrong-typed, duplicate, blank-entry, and valid indexes. They do not simulate actual MMKV
 corruption or multi-process behavior. The two high-severity scenarios still require Android
 instrumentation and a reviewed recovery design for damaged remove-all journals.
+
+
+### Follow-up: damaged remove-all journal escape hatch
+
+The independent audit identified a permanent lockout if a remove-all marker or its backups
+become unreadable. Automatic recovery still refuses to guess whether an unknown marker means
+`PREPARED` or `COMMITTED`. The subscriptions screen now exposes an explicit emergency
+completion action behind a destructive confirmation. It idempotently clears all server profile
+payload stores, affiliation/raw metadata, encrypted snapshots, every per-subscription server
+index, restore/cleanup/migration markers, and remove-all backup metadata. It retains subscription
+definitions and URLs. The global barrier is removed last and only after every relevant store and
+key has been read back as empty/absent. If the process dies or any read-back fails, the marker
+remains and the action can be retried. This is a deliberate full-profile deletion, not a
+payload-preserving recovery.
