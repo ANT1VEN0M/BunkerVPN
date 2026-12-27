@@ -746,4 +746,10 @@
     <string name="acc_restore_subscription_snapshot">Restore last good subscription backup</string>
     <string name="toast_snapshot_restored">Subscription backup restored</string>
     <string name="toast_snapshot_restore_failed">Could not restore the subscription backup</string>
+    <string name="title_discard_snapshot_recovery">Reset interrupted recovery</string>
+    <string name="confirm_discard_snapshot_recovery">This abandons the interrupted restore and deletes both encrypted backups for this subscription. The current server list may be partially restored. Continue only if you accept losing those backups.</string>
+    <string name="action_discard_recovery">Discard recovery</string>
+    <string name="acc_discard_snapshot_recovery">Discard interrupted snapshot recovery</string>
+    <string name="toast_snapshot_recovery_discarded">Recovery state and saved backups discarded</string>
+    <string name="toast_snapshot_recovery_discard_failed">Could not discard recovery state; it remains protected</string>
 </resources>
