@@ -42,6 +42,14 @@ internal object ProfileReplacement {
         pinnedSnapshotAvailable: Boolean,
     ): Boolean = hasPendingRestoreMarker && !pinnedSnapshotAvailable
 
+    /** A marker key is pending even when its value cannot be decoded. */
+    fun hasPendingRestore(hasMarkerKey: Boolean, markerValueReadable: Boolean): Boolean =
+        hasMarkerKey
+
+    /** Every profile replacement path must stop while a restore transaction is pending. */
+    fun shouldBlockProfileReplacement(hasPendingRestoreMarker: Boolean): Boolean =
+        hasPendingRestoreMarker
+
     /**
      * A failed optional snapshot must block replacement when recovery is already pending.
      * Without a pending restore marker, snapshot storage failure remains non-fatal.
