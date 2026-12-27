@@ -1803,18 +1803,24 @@ object MmkvManager {
         withProfileIndexLock {
             val existedBefore = subStorage.containsKey(key)
             var previousJson: String? = null
+            var previousIndexJson: String? = null
+            var indexExistedBefore = false
+            var indexWriteAttempted = false
             try {
-                // Validate the subscription index before touching an existing record.
-                // Keep the exact old JSON so a failed publication can restore it.
+                // Capture both sides of the transaction before touching either store.
                 previousJson = if (existedBefore) {
                     subStorage.decodeString(key)
                         ?: throw ProfileStorageException("Cannot replace an unreadable existing subscription record")
                 } else null
-                val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
-                val subsList = if (indexExists) {
+                indexExistedBefore = mainStorage.containsKey(KEY_SUB_IDS)
+                previousIndexJson = if (indexExistedBefore) {
+                    mainStorage.decodeString(KEY_SUB_IDS)
+                        ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+                } else null
+                val subsList = if (indexExistedBefore) {
                     ProfileReplacement.decodeExistingServerIndex(
                         indexExists = true,
-                        rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                        rawJson = previousIndexJson,
                     )?.toMutableList()
                         ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
                 } else {
@@ -1822,7 +1828,7 @@ object MmkvManager {
                         ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
                 }
                 val indexNeedsUpdate = ProfileReplacement.shouldPublishSubscriptionIndex(
-                    indexExists = indexExists,
+                    indexExists = indexExistedBefore,
                     subscriptionAlreadyListed = key in subsList,
                 )
                 if (key !in subsList) subsList.add(key)
@@ -1831,14 +1837,39 @@ object MmkvManager {
                     "Failed to save subscription record",
                 )
                 if (indexNeedsUpdate) {
+                    indexWriteAttempted = true
                     requireStorageWrite(
                         mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
                         "Failed to publish subscription index",
                     )
                 }
             } catch (error: Throwable) {
-                // New records are removed on failure. Existing records are restored to
-                // their exact previous JSON if a later index publication fails.
+                // Restore the index first so it cannot retain a newly-published ID whose
+                // record is about to be removed. Preserve the distinction between a missing
+                // index and a deliberately empty index.
+                if (indexWriteAttempted) {
+                    try {
+                        if (indexExistedBefore) {
+                            requireStorageWrite(
+                                mainStorage.encode(KEY_SUB_IDS, previousIndexJson!!),
+                                "Failed to roll back subscription index",
+                            )
+                            if (mainStorage.decodeString(KEY_SUB_IDS) != previousIndexJson) {
+                                throw ProfileStorageException("Subscription index rollback verification failed")
+                            }
+                        } else {
+                            mainStorage.remove(KEY_SUB_IDS)
+                            if (mainStorage.containsKey(KEY_SUB_IDS)) {
+                                throw ProfileStorageException("New subscription index rollback verification failed")
+                            }
+                        }
+                    } catch (rollbackError: Throwable) {
+                        error.addSuppressed(rollbackError)
+                        Log.e(TAG, "Subscription index rollback failed; storage state is uncertain", rollbackError)
+                    }
+                }
+
+                // Restore the exact previous record or remove a partially-created one.
                 if (existedBefore && previousJson != null) {
                     try {
                         requireStorageWrite(subStorage.encode(key, previousJson), "Failed to roll back existing subscription record")
@@ -1850,15 +1881,21 @@ object MmkvManager {
                         Log.e(TAG, "Existing subscription rollback failed; storage state is uncertain", rollbackError)
                     }
                 } else if (!existedBefore) {
-                    subStorage.remove(key)
-                    if (subStorage.containsKey(key)) error.addSuppressed(ProfileStorageException("New subscription rollback verification failed"))
+                    try {
+                        subStorage.remove(key)
+                        if (subStorage.containsKey(key)) {
+                            throw ProfileStorageException("New subscription rollback verification failed")
+                        }
+                    } catch (rollbackError: Throwable) {
+                        error.addSuppressed(rollbackError)
+                        Log.e(TAG, "New subscription rollback failed; storage state is uncertain", rollbackError)
+                    }
                 }
                 throw error
             }
         }
         return key
     }
-
     /**
      * Decodes the subscription.
      *
