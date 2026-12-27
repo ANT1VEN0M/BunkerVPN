@@ -110,6 +110,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `corrupt restore marker remains pending when its key exists`() {
+        assertEquals(true, ProfileReplacement.hasPendingRestore(true, false))
+        assertEquals(true, ProfileReplacement.hasPendingRestore(true, true))
+        assertEquals(false, ProfileReplacement.hasPendingRestore(false, false))
+    }
+
+    @Test
+    fun `blocks every profile replacement while restore is pending`() {
+        assertEquals(true, ProfileReplacement.shouldBlockProfileReplacement(true))
+        assertEquals(false, ProfileReplacement.shouldBlockProfileReplacement(false))
+    }
+
+    @Test
     fun `snapshot failure blocks replacement only while recovery is pending`() {
         assertEquals(true, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(true))
         assertEquals(false, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(false))
