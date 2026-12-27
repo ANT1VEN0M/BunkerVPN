@@ -45,6 +45,10 @@ internal object ProfileReplacement {
     /** A marker key is pending even when its value cannot be decoded. */
     fun hasPendingRestore(hasMarkerKey: Boolean): Boolean = hasMarkerKey
 
+    /** A present journal flag is trusted only when its stored boolean decodes to true. */
+    fun isCorruptJournalFlag(flagExists: Boolean, decodedTrue: Boolean): Boolean =
+        flagExists && !decodedTrue
+
     /** Whether the subscription index needs publication based on its pre-write state. */
     fun shouldPublishSubscriptionIndex(indexExists: Boolean, subscriptionAlreadyListed: Boolean): Boolean =
         !indexExists || !subscriptionAlreadyListed
