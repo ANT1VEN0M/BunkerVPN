@@ -1400,12 +1400,15 @@ object MmkvManager {
                     }
                 }
             }
-            backupKeys.forEach(mainStorage::remove)
-            mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
+            // Release the barrier only after every original index has been verified.
+            // Remove the marker before its backups: if marker removal fails, the next
+            // startup still has everything required to retry the rollback.
             mainStorage.remove(KEY_REMOVE_ALL_PENDING)
             if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
                 throw ProfileStorageException("Could not clear recovered PREPARED remove-all journal")
             }
+            backupKeys.forEach(mainStorage::remove)
+            mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
             return@withProfileIndexLock 0
         }
         if (removeAllMarkerExists && removeAllMarkerState != "COMMITTED") {
@@ -1536,11 +1539,15 @@ object MmkvManager {
                 }
             }
             if (rollbackSucceeded) {
-                mainStorage.allKeys().orEmpty()
-                    .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
-                    .forEach(mainStorage::remove)
-                mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
                 mainStorage.remove(KEY_REMOVE_ALL_PENDING)
+                if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+                    Log.e(TAG, "Remove-all indexes rolled back, but PREPARED barrier could not be cleared")
+                } else {
+                    mainStorage.allKeys().orEmpty()
+                        .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+                        .forEach(mainStorage::remove)
+                    mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
+                }
             } else Log.e(TAG, "Remove-all rollback incomplete; automatic deletion is disabled")
             throw error
             }
