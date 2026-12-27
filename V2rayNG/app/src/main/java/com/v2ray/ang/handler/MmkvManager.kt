@@ -153,7 +153,7 @@ object MmkvManager {
             val present = mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
             present to if (present) mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) else null
         }
-        if (removeAllState.first && removeAllState.second == "COMMITTED") {
+        if (ProfileReplacement.shouldResumeRemoveAll(removeAllState.first, removeAllState.second)) {
             try {
                 removeAllServer()
             } catch (error: Throwable) {
@@ -186,7 +186,12 @@ object MmkvManager {
                 .filter { !subStorage.containsKey(it) }
             // A pre-mutation marker is not proof that deletion committed. Keep a still-present
             // subscription intact after a failed user deletion; a later explicit retry can resume it.
-            deletionIds.filterNot { subStorage.containsKey(it) } to restoreOnlyIds
+            deletionIds.filter { id ->
+                ProfileReplacement.shouldResumeSubscriptionDeletion(
+                    cleanupMarkerExists = true,
+                    subscriptionRecordExists = subStorage.containsKey(id),
+                )
+            } to restoreOnlyIds
         }
 
         var cleaned = 0
