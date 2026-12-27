@@ -1429,10 +1429,11 @@ object MmkvManager {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
             val existedBefore = subStorage.containsKey(key)
+            var previousJson: String? = null
             try {
                 // Validate the subscription index before touching an existing record.
                 // Keep the exact old JSON so a failed publication can restore it.
-                val previousJson = if (existedBefore) {
+                previousJson = if (existedBefore) {
                     subStorage.decodeString(key)
                         ?: throw ProfileStorageException("Cannot replace an unreadable existing subscription record")
                 } else null
@@ -1461,11 +1462,11 @@ object MmkvManager {
             } catch (error: Throwable) {
                 // New records are removed on failure. Existing records are restored to
                 // their exact previous JSON if a later index publication fails.
-                if (existedBefore) {
+                if (existedBefore && previousJson != null) {
                     runCatching {
                         requireStorageWrite(subStorage.encode(key, previousJson!!), "Failed to roll back existing subscription record")
                     }.onFailure { Log.e(TAG, "Failed to restore existing subscription record after index failure", it) }
-                } else {
+                } else if (!existedBefore) {
                     subStorage.remove(key)
                 }
                 throw error
