@@ -1906,6 +1906,13 @@ object MmkvManager {
                         persistServerList(serverList, normalizedId),
                         "Failed to restore subscription server index",
                     )
+                    val restoredIndex = ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = mainStorage.containsKey(serverIndexKey),
+                        rawJson = mainStorage.decodeString(serverIndexKey),
+                    )
+                    if (restoredIndex != serverList) {
+                        throw ProfileStorageException("Subscription server index rollback read-back failed")
+                    }
                 }
                 if (rollback.isFailure) {
                     Log.e(TAG, "Subscription index rollback failed; payload cleanup was skipped", rollback.exceptionOrNull())
