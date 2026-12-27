@@ -752,4 +752,5 @@
     <string name="acc_discard_snapshot_recovery">Сбросить незавершённое восстановление копии</string>
     <string name="toast_snapshot_recovery_discarded">Состояние восстановления и резервные копии удалены</string>
     <string name="toast_snapshot_recovery_discard_failed">Не удалось сбросить восстановление; защита сохранена</string>
+    <string name="orphan_snapshot_recovery_description">Маркер восстановления остался без записи подписки</string>
 </resources>
