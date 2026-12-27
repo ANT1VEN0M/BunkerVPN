@@ -410,8 +410,14 @@ object MmkvManager {
                 return@withProfileIndexLock false
             }
             var pendingRestore = decodedMarker
-            // Presence is the durable commit signal: this key is written only after the restore fully applies.
-            val restoreAlreadyApplied = mainStorage.containsKey(appliedKey)
+            // Presence alone is not enough: a malformed or unreadable boolean must never
+            // authorize skipping the restore. Only an explicit true value is a commit signal.
+            val appliedMarkerExists = mainStorage.containsKey(appliedKey)
+            val restoreAlreadyApplied = appliedMarkerExists && mainStorage.decodeBool(appliedKey, false)
+            if (ProfileReplacement.isCorruptJournalFlag(appliedMarkerExists, restoreAlreadyApplied)) {
+                Log.e(TAG, "Restore applied marker exists but is not a readable true value; preserving recovery state")
+                return@withProfileIndexLock false
+            }
 
             // The applied marker is written only after every profile, index, selection and
             // cleanup mutation has completed. If it survives a process death, only marker
@@ -498,7 +504,13 @@ object MmkvManager {
 
             // A second marker records completion of the reverse snapshot. If the process dies
             // during capture, the next attempt retries it while the target slot remains pinned.
-            if (!mainStorage.containsKey(backupReadyKey)) {
+            val backupReadyMarkerExists = mainStorage.containsKey(backupReadyKey)
+            val backupReady = backupReadyMarkerExists && mainStorage.decodeBool(backupReadyKey, false)
+            if (ProfileReplacement.isCorruptJournalFlag(backupReadyMarkerExists, backupReady)) {
+                Log.e(TAG, "Restore backup-ready marker exists but is not a readable true value; preserving recovery state")
+                return@withProfileIndexLock false
+            }
+            if (!backupReady) {
                 if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
                     Log.w(TAG, "Current state could not be secured; aborting snapshot restore")
                     return@withProfileIndexLock false
