@@ -1296,7 +1296,9 @@ object MmkvManager {
         if (keys.isNullOrEmpty()) return
         withProfileIndexLock {
             keys.forEach { key ->
-                if (subscriptionIdsForServerLocked(key).any(::hasPendingSnapshotRestoreLocked)) {
+                if (hasPendingSnapshotRestoreLocked(DEFAULT_SUBSCRIPTION_ID) ||
+                    subscriptionIdsForServerLocked(key).any(::hasPendingSnapshotRestoreLocked)
+                ) {
                     throw ProfileStorageException("Cannot clear test results while snapshot recovery is pending")
                 }
                 decodeServerAffiliationInfo(key)?.let { aff ->
