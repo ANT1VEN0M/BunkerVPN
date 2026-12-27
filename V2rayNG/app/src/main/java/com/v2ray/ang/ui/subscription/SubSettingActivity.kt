@@ -128,6 +128,7 @@ fun SubSettingScreen(
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
     val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
     val pendingRemoveAllRecoveryState by viewModel.pendingRemoveAllRecoveryState.collectAsStateWithLifecycle()
+    val removeAllRecoveryRetryFailed by viewModel.removeAllRecoveryRetryFailed.collectAsStateWithLifecycle()
     val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
     val orphanRecoveryIds = pendingSnapshotRecoveries.filterNot { it in listedSubscriptionIds }.sorted()
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -194,11 +195,16 @@ fun SubSettingScreen(
                         TextButton(onClick = viewModel::retryPendingRemoveAllRecovery) {
                             Text(stringResource(R.string.action_retry_remove_all_recovery))
                         }
-                        TextButton(onClick = { showForceRemoveAllRecoveryDialog = true }) {
-                            Text(
-                                text = stringResource(R.string.action_force_complete_remove_all_recovery),
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                        if (pendingRemoveAllRecoveryState == "UNREADABLE" ||
+                            pendingRemoveAllRecoveryState == "UNKNOWN" ||
+                            removeAllRecoveryRetryFailed
+                        ) {
+                            TextButton(onClick = { showForceRemoveAllRecoveryDialog = true }) {
+                                Text(
+                                    text = stringResource(R.string.action_force_complete_remove_all_recovery),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                     ItemDivider()
