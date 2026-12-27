@@ -953,6 +953,9 @@ object MmkvManager {
             if (hasPendingSnapshotRestoreLocked(normalizedId)) {
                 throw ProfileStorageException("Cannot publish a server index while snapshot recovery is pending")
             }
+            // This public path is also used for sorting/reordering. Never let a UI list
+            // produced by the permissive display decoder overwrite a corrupt stored index.
+            decodeServerListForMutationLocked(normalizedId)
             requireStorageWrite(
                 persistServerList(serverList, normalizedId),
                 "Failed to publish server index",
