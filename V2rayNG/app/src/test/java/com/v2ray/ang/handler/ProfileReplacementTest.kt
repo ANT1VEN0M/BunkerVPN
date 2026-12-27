@@ -123,6 +123,13 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `detects malformed server index keys with an empty subscription id`() {
+        assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_sub1"), "SUB_SERVERS_"))
+        assertEquals(true, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_", "SUB_SERVERS_sub1"), "SUB_SERVERS_"))
+        assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("OTHER_"), "SUB_SERVERS_"))
+    }
+
+    @Test
     fun `strict index decoding distinguishes missing empty and corrupt indexes`() {
         assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
         assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
