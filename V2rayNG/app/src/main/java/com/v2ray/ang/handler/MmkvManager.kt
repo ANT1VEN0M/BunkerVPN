@@ -137,6 +137,11 @@ object MmkvManager {
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock null
             }
+            // While recovery is pending, the newest slot may be the reverse snapshot
+            // of an interrupted restore, not the last-good state intended for preview.
+            if (mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))) {
+                return@withProfileIndexLock null
+            }
             val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                 ?: return@withProfileIndexLock null
             SubscriptionSnapshotPreview(
@@ -159,7 +164,15 @@ object MmkvManager {
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
-            var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
+            val hasPendingRestoreMarker = mainStorage.containsKey(restoreMarkerKey)
+            var pendingRestore = if (hasPendingRestoreMarker) {
+                mainStorage.decodeString(restoreMarkerKey)
+                    ?: return@withProfileIndexLock false.also {
+                        Log.e(TAG, "Restore marker exists but is unreadable; refusing fallback restore")
+                    }
+            } else {
+                null
+            }
             val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
 
             // The applied marker is written only after every profile, index, selection and
@@ -349,8 +362,8 @@ object MmkvManager {
         val markerKey = snapshotRestoreMarkerKey(normalizedId)
         var pinnedSlot: String? = null
         if (mainStorage.containsKey(markerKey)) {
-            val marker = mainStorage.decodeString(markerKey)
-            val parts = marker?.split(':')
+            val marker = mainStorage.decodeString(markerKey) ?: return false
+            val parts = marker.split(':')
             val generation = parts?.getOrNull(1)?.toLongOrNull()
             val slot = parts?.firstOrNull()
             val pinnedSnapshot = if (
@@ -749,6 +762,15 @@ object MmkvManager {
 
         return withProfileIndexLock {
             val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
+            // Any pending restore marker means the profile/index state may be between
+            // transaction phases. Block every replacement path, including manual imports
+            // that intentionally bypass the remote shrink guard.
+            if (normalizedSubscriptionId != DEFAULT_SUBSCRIPTION_ID &&
+                mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId))
+            ) {
+                Log.e(TAG, "Rejected profile replacement while snapshot recovery is pending")
+                return@withProfileIndexLock false
+            }
             if (protectSubscriptionShrink && !subStorage.containsKey(normalizedSubscriptionId)) {
                 Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
                 return@withProfileIndexLock false
@@ -1352,10 +1374,12 @@ object MmkvManager {
         withProfileIndexLock {
             val existedBefore = subStorage.containsKey(key)
             try {
-                requireStorageWrite(
-                    subStorage.encode(key, JsonUtil.toJson(subItem)),
-                    "Failed to save subscription record",
-                )
+                // Validate the subscription index before touching an existing record.
+                // Keep the exact old JSON so a failed publication can restore it.
+                val previousJson = if (existedBefore) {
+                    subStorage.decodeString(key)
+                        ?: throw ProfileStorageException("Cannot replace an unreadable existing subscription record")
+                } else null
                 val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
                 val subsList = if (indexExists) {
                     ProfileReplacement.decodeExistingServerIndex(
@@ -1367,17 +1391,30 @@ object MmkvManager {
                     subStorage.allKeys()?.toMutableList()
                         ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
                 }
-                if (!indexExists || !subsList.contains(key)) {
-                    if (!subsList.contains(key)) subsList.add(key)
+                if (!subsList.contains(key)) subsList.add(key)
+                requireStorageWrite(
+                    subStorage.encode(key, JsonUtil.toJson(subItem)),
+                    "Failed to save subscription record",
+                )
+                if (!indexExists || !decodeSubsList().contains(key)) {
                     requireStorageWrite(
                         mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
                         "Failed to publish subscription index",
                     )
                 }
             } catch (error: Throwable) {
-                // A failed index read or publication must not leave a newly-created, unreachable
-                // subscription record behind. Existing records are preserved unchanged.
-                if (!existedBefore) subStorage.remove(key)
+                // New records are removed on failure. Existing records are restored to
+                // their exact previous JSON if a later index publication fails.
+                if (existedBefore) {
+                    val previous = subStorage.decodeString(key)
+                    if (previous != null && previous != previousJson) {
+                        runCatching {
+                            requireStorageWrite(subStorage.encode(key, previousJson!!), "Failed to roll back existing subscription record")
+                        }.onFailure { Log.e(TAG, "Failed to restore existing subscription record after index failure", it) }
+                    }
+                } else {
+                    subStorage.remove(key)
+                }
                 throw error
             }
         }
