@@ -465,9 +465,9 @@ object MmkvManager {
             // cleanup mutation has completed. If it survives a process death, only marker
             // cleanup remains; do not re-run restore or overwrite the reverse snapshot.
             if (restoreAlreadyApplied) {
-                mainStorage.remove(backupReadyKey)
-                mainStorage.remove(restoreMarkerKey)
-                mainStorage.remove(appliedKey)
+                removeMainKeyAndVerify(backupReadyKey, "snapshot backup-ready marker")
+                removeMainKeyAndVerify(appliedKey, "snapshot applied marker")
+                removeMainKeyAndVerify(restoreMarkerKey, "snapshot restore marker")
                 return@withProfileIndexLock true
             }
 
@@ -495,7 +495,7 @@ object MmkvManager {
             if (snapshot == null) {
                 // A ready flag without its restore marker is residue from a crash during
                 // successful cleanup; it must not suppress the next reverse snapshot.
-                mainStorage.remove(backupReadyKey)
+                removeMainKeyAndVerify(backupReadyKey, "stale snapshot backup-ready marker")
                 snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                     ?: return@withProfileIndexLock false
                 targetSlot = subscriptionSnapshotRepository.loadLatestSlot(normalizedId)
