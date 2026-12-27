@@ -116,6 +116,13 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `publishes a subscription index when the id was not previously listed`() {
+        assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(false, true))
+        assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(true, false))
+        assertEquals(false, ProfileReplacement.shouldPublishSubscriptionIndex(true, true))
+    }
+
+    @Test
     fun `does not resume a failed subscription deletion while its record remains`() {
         assertEquals(false, ProfileReplacement.shouldResumeSubscriptionDeletion(true, true))
         assertEquals(true, ProfileReplacement.shouldResumeSubscriptionDeletion(true, false))
