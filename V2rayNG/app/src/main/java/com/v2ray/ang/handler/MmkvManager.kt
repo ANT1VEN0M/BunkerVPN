@@ -1218,6 +1218,7 @@ object MmkvManager {
         mainStorage.allKeys().orEmpty()
             .filter {
                 it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                    it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) ||
                     it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX)
             }
             .forEach(mainStorage::remove)
