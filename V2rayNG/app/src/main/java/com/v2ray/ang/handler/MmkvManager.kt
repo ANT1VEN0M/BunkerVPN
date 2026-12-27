@@ -800,6 +800,10 @@ object MmkvManager {
             val raw = profileFullStorage.decodeString(guid) ?: return@withProfileIndexLock false
             val profile = JsonUtil.fromJsonSafe(raw, ProfileItem::class.java)
                 ?: throw ProfileStorageException("Cannot update unreadable profile $guid")
+            if (hasPendingSnapshotRestoreLocked(profile.subscriptionId)) {
+                Log.w(TAG, "Deferred profile migration while snapshot recovery is pending")
+                return@withProfileIndexLock false
+            }
             transform(profile)
             requireStorageWrite(
                 profileFullStorage.encode(guid, JsonUtil.toJson(profile)),
