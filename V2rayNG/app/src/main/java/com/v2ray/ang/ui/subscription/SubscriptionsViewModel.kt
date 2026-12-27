@@ -145,6 +145,21 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         }
     }
 
+    /** User-confirmed destructive escape hatch for an unreadable/incomplete remove-all journal. */
+    fun forceCompletePendingRemoveAllRecovery() {
+        launchLoading {
+            val recovered = withContext(Dispatchers.IO) {
+                MmkvManager.forceCompletePendingRemoveAllRecovery()
+            }
+            if (recovered) {
+                toastSuccess(R.string.toast_remove_all_emergency_completed)
+            } else {
+                toastError(R.string.toast_remove_all_emergency_failed)
+            }
+            reload()
+        }
+    }
+
     fun restoreLastGoodSnapshot(subscriptionId: String) {
         launchLoading {
             val restored = withContext(Dispatchers.IO) {
