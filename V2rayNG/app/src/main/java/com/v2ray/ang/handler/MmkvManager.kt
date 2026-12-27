@@ -164,15 +164,17 @@ object MmkvManager {
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
-            val hasPendingRestoreMarker = mainStorage.containsKey(restoreMarkerKey)
-            var pendingRestore = if (hasPendingRestoreMarker) {
-                mainStorage.decodeString(restoreMarkerKey)
-                    ?: return@withProfileIndexLock false.also {
-                        Log.e(TAG, "Restore marker exists but is unreadable; refusing fallback restore")
-                    }
-            } else {
-                null
+            val markerExists = mainStorage.containsKey(restoreMarkerKey)
+            val decodedMarker = if (markerExists) mainStorage.decodeString(restoreMarkerKey) else null
+            val hasPendingRestoreMarker = ProfileReplacement.hasPendingRestore(
+                hasMarkerKey = markerExists,
+                markerValueReadable = decodedMarker != null,
+            )
+            if (hasPendingRestoreMarker && decodedMarker == null) {
+                Log.e(TAG, "Restore marker exists but is unreadable; refusing fallback restore")
+                return@withProfileIndexLock false
             }
+            var pendingRestore = decodedMarker
             val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
 
             // The applied marker is written only after every profile, index, selection and
@@ -766,7 +768,9 @@ object MmkvManager {
             // transaction phases. Block every replacement path, including manual imports
             // that intentionally bypass the remote shrink guard.
             if (normalizedSubscriptionId != DEFAULT_SUBSCRIPTION_ID &&
-                mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId))
+                ProfileReplacement.shouldBlockProfileReplacement(
+                    mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId)),
+                )
             ) {
                 Log.e(TAG, "Rejected profile replacement while snapshot recovery is pending")
                 return@withProfileIndexLock false
