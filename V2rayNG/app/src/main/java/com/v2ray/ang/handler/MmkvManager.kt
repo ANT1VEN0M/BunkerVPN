@@ -212,7 +212,10 @@ object MmkvManager {
         pending.first.forEach { subscriptionId ->
             try {
                 val recordStillExists = withProfileIndexLock { subStorage.containsKey(subscriptionId) }
-                if (recordStillExists) {
+                if (!ProfileReplacement.shouldResumeSubscriptionDeletion(
+                        cleanupMarkerExists = true,
+                        subscriptionRecordExists = recordStillExists,
+                    )) {
                     // The marker is written before the first index mutation. If the record
                     // remains, the deletion did not reach its commit point: restore the original
                     // indexes from the journal instead of silently deleting the subscription.
@@ -254,7 +257,6 @@ object MmkvManager {
                         mainStorage.remove(markerKey)
                     }
                 } else {
-                    ProfileReplacement.shouldResumeSubscriptionDeletion(true, false)
                     removeSubscription(subscriptionId)
                 }
                 cleaned++
