@@ -746,4 +746,10 @@
     <string name="acc_restore_subscription_snapshot">Восстановить последнюю рабочую копию подписки</string>
     <string name="toast_snapshot_restored">Копия подписки восстановлена</string>
     <string name="toast_snapshot_restore_failed">Не удалось восстановить копию подписки</string>
+    <string name="title_discard_snapshot_recovery">Сбросить незавершённое восстановление</string>
+    <string name="confirm_discard_snapshot_recovery">Это отменит незавершённое восстановление и удалит обе зашифрованные резервные копии этой подписки. Текущий список серверов может быть восстановлен частично. Продолжайте, только если согласны потерять эти копии.</string>
+    <string name="action_discard_recovery">Сбросить восстановление</string>
+    <string name="acc_discard_snapshot_recovery">Сбросить незавершённое восстановление копии</string>
+    <string name="toast_snapshot_recovery_discarded">Состояние восстановления и резервные копии удалены</string>
+    <string name="toast_snapshot_recovery_discard_failed">Не удалось сбросить восстановление; защита сохранена</string>
 </resources>
