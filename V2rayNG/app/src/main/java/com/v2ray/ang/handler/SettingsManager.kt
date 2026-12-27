@@ -596,7 +596,7 @@ object SettingsManager {
             }
             // Profile migration writes the payload directly under the profile lock, so it
             // remains safe even when its former subscription record has been removed.
-            runCatching {
+            val migrated = runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.configType == EConfigType.HYSTERIA2 &&
                         !current.pinSHA256.isNullOrEmpty() && current.pinnedCA256.isNullOrEmpty()
@@ -608,7 +608,8 @@ object SettingsManager {
             }.onFailure {
                 writeFailed = true
                 LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
-            }
+            }.getOrDefault(false)
+            if (!migrated) writeFailed = true
         }
 
         if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
@@ -640,7 +641,7 @@ object SettingsManager {
             }
             // Profile migration writes the payload directly under the profile lock, so it
             // remains safe even when its former subscription record has been removed.
-            runCatching {
+            val migrated = runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.proxyChainProfiles.isNullOrEmpty().not() &&
                         current.proxyChainProfileList.isNullOrEmpty()
@@ -655,7 +656,8 @@ object SettingsManager {
             }.onFailure {
                 writeFailed = true
                 LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
-            }
+            }.getOrDefault(false)
+            if (!migrated) writeFailed = true
         }
 
         if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
