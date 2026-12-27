@@ -155,3 +155,8 @@ The pending-restore guard now also protects single-profile additions, server rem
 
 
 Remove-all recovery is fail-closed: if the bulk clear cannot be resumed, startup stops that cleanup pass instead of interpreting per-subscription deletion markers independently. The bulk operation now requires successful key enumeration after clearing and verifies that restore, snapshot-cleanup, legacy-migration and per-subscription server-index keys are gone before removing its durable intent marker.
+
+
+### Verify snapshot deletion before clearing markers
+
+MMKV `remove()` does not return a success value. Snapshot repository deletion now checks that neither encrypted slot remains readable/present after both removals. If either slot remains or storage cannot be read, deletion throws and the caller retains its durable cleanup/restore markers for a later retry. This closes the gap where a silent storage failure could previously be mistaken for successful cleanup.
