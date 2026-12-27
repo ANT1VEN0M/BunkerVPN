@@ -1596,27 +1596,35 @@ object MmkvManager {
     }
 
     /**
-     * Initializes the subscription list.
+     * Initializes a missing subscription index while the caller holds the shared profile lock.
+     * A present empty index is intentional; a present corrupt index must never be replaced
+     * with a guessed list from the subscription payload store.
      */
-    private fun initSubsList() {
-        val subsList = decodeSubsList()
-        if (subsList.isNotEmpty()) {
+    private fun initSubsListLocked() {
+        if (mainStorage.containsKey(KEY_SUB_IDS)) {
+            ProfileReplacement.decodeExistingServerIndex(
+                indexExists = true,
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            ) ?: throw ProfileStorageException("Cannot initialize subscriptions from an unreadable SUB_IDS index")
             return
         }
-        subStorage.allKeys()?.forEach { key ->
-            subsList.add(key)
+        val storedIds = subStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot initialize SUB_IDS because subscription keys are unreadable")
+        if (storedIds.isNotEmpty()) {
+            requireStorageWrite(
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(storedIds)),
+                "Failed to initialize subscription index",
+            )
         }
-        encodeSubsList(subsList)
     }
 
     /**
-     * Decodes the subscriptions.
+     * Decodes subscriptions under the same cross-process lock used by index mutations.
      *
      * @return The list of subscriptions.
      */
-    fun decodeSubscriptions(): List<SubscriptionCache> {
-        initSubsList()
-
+    fun decodeSubscriptions(): List<SubscriptionCache> = withProfileIndexLock {
+        initSubsListLocked()
         val subscriptions = mutableListOf<SubscriptionCache>()
         decodeSubsList().forEach { key ->
             val json = subStorage.decodeString(key)
@@ -1625,7 +1633,7 @@ object MmkvManager {
                 subscriptions.add(SubscriptionCache(key, item))
             }
         }
-        return subscriptions
+        subscriptions
     }
 
     /**
