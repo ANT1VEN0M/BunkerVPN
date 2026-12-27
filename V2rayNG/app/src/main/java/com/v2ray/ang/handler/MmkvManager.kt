@@ -53,6 +53,7 @@ object MmkvManager {
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
     private const val KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX = "BUNKER_SNAPSHOT_CLEANUP_"
+    private const val KEY_REMOVE_ALL_PENDING = "BUNKER_REMOVE_ALL_PENDING"
     private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
@@ -143,6 +144,13 @@ object MmkvManager {
      * A restore marker is retained until both encrypted slots have been removed successfully.
      */
     fun cleanupOrphanedSubscriptionSnapshots(): Int {
+        // A process may die after the indexes are cleared but before the global payload stores
+        // are wiped. Resume the explicit remove-all operation before processing per-subscription
+        // snapshot markers; key presence is fail-closed even if its value is unreadable.
+        if (withProfileIndexLock { mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) }) {
+            runCatching { removeAllServer() }
+                .onFailure { Log.w(TAG, "Interrupted remove-all operation remains pending", it) }
+        }
         // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
         // dedicated cleanup marker is a durable deletion intent and must resume removeSubscription.
         val pending = withProfileIndexLock {
@@ -1199,6 +1207,12 @@ object MmkvManager {
                 "Cannot clear all servers because the index for $subscriptionId is unreadable",
             )
         }
+        // Durable intent lets startup finish a bulk clear if the process dies after any index
+        // mutation. Keep the marker until all payload stores and indexes are verified empty.
+        requireStorageWrite(
+            mainStorage.encode(KEY_REMOVE_ALL_PENDING, true),
+            "Failed to mark remove-all operation as pending",
+        )
         val clearedIndexes = mutableListOf<String>()
         try {
             subscriptionIds.forEach { subscriptionId ->
@@ -1232,6 +1246,14 @@ object MmkvManager {
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
 
+        // Verify destructive clears before acknowledging the durable remove-all intent.
+        if (profileFullStorage.allKeys()?.isNotEmpty() != false ||
+            serverAffStorage.allKeys()?.isNotEmpty() != false ||
+            serverRawStorage.allKeys()?.isNotEmpty() != false
+        ) {
+            throw ProfileStorageException("Could not verify that all server payload stores were cleared")
+        }
+
         // This store contains only encrypted subscription snapshots. Clear it wholesale so
         // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
         subscriptionSnapshotStorage.clearAll()
@@ -1243,6 +1265,10 @@ object MmkvManager {
             }
             .forEach(mainStorage::remove)
         subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
+        if (subscriptionSnapshotStorage.allKeys()?.isNotEmpty() != false) {
+            throw ProfileStorageException("Could not verify that subscription snapshots were cleared")
+        }
+        mainStorage.remove(KEY_REMOVE_ALL_PENDING)
         count
     }
 
