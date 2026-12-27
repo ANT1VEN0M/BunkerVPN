@@ -753,4 +753,9 @@
     <string name="toast_snapshot_recovery_discarded">Состояние восстановления и резервные копии удалены</string>
     <string name="toast_snapshot_recovery_discard_failed">Не удалось сбросить восстановление; защита сохранена</string>
     <string name="orphan_snapshot_recovery_description">Маркер восстановления остался без записи подписки</string>
+    <string name="title_remove_all_recovery">Незавершённая очистка профилей</string>
+    <string name="summary_remove_all_recovery">Состояние журнала удаления: %1$s. Повтор запускает откат подготовленной операции или продолжает подтверждённую очистку. При неизвестном или повреждённом состоянии автоматическое восстановление может быть заблокировано. Не очищайте данные приложения.</string>
+    <string name="action_retry_remove_all_recovery">Повторить восстановление</string>
+    <string name="toast_remove_all_recovery_completed">Восстановление очистки профилей завершено</string>
+    <string name="toast_remove_all_recovery_failed">Не удалось восстановить очистку профилей; защита остаётся включённой</string>
 </resources>
