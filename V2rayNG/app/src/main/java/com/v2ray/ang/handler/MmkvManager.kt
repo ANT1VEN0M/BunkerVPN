@@ -137,6 +137,10 @@ object MmkvManager {
         hasPendingSnapshotRestoreLocked(subscriptionId)
     }
 
+    fun hasPendingRemoveAll(): Boolean = withProfileIndexLock {
+        mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
+    }
+
     /**
      * Retries snapshot cleanup left behind by a process death or a failed subscription delete.
      * A restore marker is retained until both encrypted slots have been removed successfully.
