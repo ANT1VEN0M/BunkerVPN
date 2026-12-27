@@ -1465,7 +1465,16 @@ object MmkvManager {
                 ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
                 ?: throw ProfileStorageException("Cannot enumerate stale remove-all index backups")
             staleBackupKeys.forEach(mainStorage::remove)
+            val remainingStaleBackupKeys = mainStorage.allKeys()
+                ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+                ?: throw ProfileStorageException("Cannot verify stale remove-all index backup cleanup")
+            if (remainingStaleBackupKeys.isNotEmpty()) {
+                throw ProfileStorageException("Stale remove-all index backups could not be cleared safely")
+            }
             mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)) {
+                throw ProfileStorageException("Stale remove-all backup manifest could not be cleared safely")
+            }
             originalIndexes.forEach { (subscriptionId, original) ->
                 requireStorageWrite(
                     mainStorage.encode(
