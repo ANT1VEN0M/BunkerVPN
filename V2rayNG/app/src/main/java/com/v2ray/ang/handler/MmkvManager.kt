@@ -1844,7 +1844,8 @@ object MmkvManager {
             val normalizedId = getSubscriptionId(subid)
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
             val cleanupMarkerKey = snapshotCleanupMarkerKey(normalizedId)
-            val deletionAlreadyCommitted = mainStorage.containsKey(cleanupMarkerKey) &&
+            val deletionAlreadyCommitted = !mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) &&
+                mainStorage.containsKey(cleanupMarkerKey) &&
                 !subStorage.containsKey(normalizedId)
             if (hasPendingSnapshotRestoreLocked(normalizedId) && !deletionAlreadyCommitted) {
                 throw ProfileStorageException("Cannot remove a subscription while profile recovery is pending")
