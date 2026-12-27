@@ -1316,18 +1316,20 @@ object MmkvManager {
             mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
             "Failed to mark remove-all operation as pending",
         )
-        val clearedIndexes = mutableListOf<String>()
+        val attemptedIndexes = mutableListOf<String>()
         try {
             subscriptionIds.forEach { subscriptionId ->
+                // Include the current index before writing: even a failed storage write must
+                // be included in rollback verification in case the backend partially applied it.
+                attemptedIndexes.add(subscriptionId)
                 requireStorageWrite(
                     persistServerList(emptyList(), subscriptionId),
                     "Failed to clear server index for subscription $subscriptionId",
                 )
-                clearedIndexes.add(subscriptionId)
             }
         } catch (error: Throwable) {
             var rollbackSucceeded = true
-            clearedIndexes.asReversed().forEach { subscriptionId ->
+            attemptedIndexes.asReversed().forEach { subscriptionId ->
                 runCatching {
                     requireStorageWrite(
                         persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
