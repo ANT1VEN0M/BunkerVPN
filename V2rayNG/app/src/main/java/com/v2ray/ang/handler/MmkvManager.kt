@@ -1373,18 +1373,25 @@ object MmkvManager {
                 val subscriptionId = backupKey.removePrefix(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX)
                 val raw = mainStorage.decodeString(backupKey)
                     ?: throw ProfileStorageException("Remove-all index backup is unreadable for $subscriptionId")
-                val original = ProfileReplacement.decodeExistingServerIndex(true, raw)
-                    ?: throw ProfileStorageException("Remove-all index backup is corrupt for $subscriptionId")
-                requireStorageWrite(
-                    persistServerList(original, subscriptionId),
-                    "Failed to roll back interrupted remove-all index for $subscriptionId",
-                )
-                val verified = ProfileReplacement.decodeExistingServerIndex(
-                    mainStorage.containsKey(serverListKey(subscriptionId)),
-                    mainStorage.decodeString(serverListKey(subscriptionId)),
-                )
-                if (verified != original) {
-                    throw ProfileStorageException("Interrupted remove-all rollback verification failed for $subscriptionId")
+                if (raw == "__ABSENT__") {
+                    mainStorage.remove(serverListKey(subscriptionId))
+                    if (mainStorage.containsKey(serverListKey(subscriptionId))) {
+                        throw ProfileStorageException("Could not restore absent server index for $subscriptionId")
+                    }
+                } else {
+                    val original = ProfileReplacement.decodeExistingServerIndex(true, raw)
+                        ?: throw ProfileStorageException("Remove-all index backup is corrupt for $subscriptionId")
+                    requireStorageWrite(
+                        persistServerList(original, subscriptionId),
+                        "Failed to roll back interrupted remove-all index for $subscriptionId",
+                    )
+                    val verified = ProfileReplacement.decodeExistingServerIndex(
+                        mainStorage.containsKey(serverListKey(subscriptionId)),
+                        mainStorage.decodeString(serverListKey(subscriptionId)),
+                    )
+                    if (verified != original) {
+                        throw ProfileStorageException("Interrupted remove-all rollback verification failed for $subscriptionId")
+                    }
                 }
             }
             backupKeys.forEach(mainStorage::remove)
@@ -1429,10 +1436,13 @@ object MmkvManager {
         // Clear every index first. A failed write must not be followed by deleting payloads
         // that a still-published index references. If a later index write fails, restore the
         // indexes already cleared before returning the error.
+        val originalIndexPresence = subscriptionIds.associateWith { subscriptionId ->
+            mainStorage.containsKey(serverListKey(subscriptionId))
+        }
         val originalIndexes = subscriptionIds.associateWith { subscriptionId ->
             val indexKey = serverListKey(subscriptionId)
             ProfileReplacement.decodeExistingServerIndex(
-                indexExists = mainStorage.containsKey(indexKey),
+                indexExists = originalIndexPresence.getValue(subscriptionId),
                 rawJson = mainStorage.decodeString(indexKey),
             ) ?: throw ProfileStorageException(
                 "Cannot clear all servers because the index for $subscriptionId is unreadable",
@@ -1449,7 +1459,7 @@ object MmkvManager {
                 requireStorageWrite(
                     mainStorage.encode(
                         "$KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX$subscriptionId",
-                        JsonUtil.toJson(original),
+                        if (originalIndexPresence.getValue(subscriptionId)) JsonUtil.toJson(original) else "__ABSENT__",
                     ),
                     "Failed to persist remove-all index backup for $subscriptionId",
                 )
@@ -1473,15 +1483,21 @@ object MmkvManager {
             var rollbackSucceeded = true
             attemptedIndexes.asReversed().forEach { subscriptionId ->
                 runCatching {
-                    requireStorageWrite(
-                        persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
-                        "Failed to roll back server index for subscription $subscriptionId",
-                    )
+                    if (originalIndexPresence.getValue(subscriptionId)) {
+                        requireStorageWrite(
+                            persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
+                            "Failed to roll back server index for subscription $subscriptionId",
+                        )
+                    } else {
+                        mainStorage.remove(serverListKey(subscriptionId))
+                    }
                     val restored = ProfileReplacement.decodeExistingServerIndex(
                         indexExists = mainStorage.containsKey(serverListKey(subscriptionId)),
                         rawJson = mainStorage.decodeString(serverListKey(subscriptionId)),
                     )
-                    if (restored != originalIndexes.getValue(subscriptionId)) {
+                    if (restored != originalIndexes.getValue(subscriptionId) ||
+                        mainStorage.containsKey(serverListKey(subscriptionId)) != originalIndexPresence.getValue(subscriptionId)
+                    ) {
                         throw ProfileStorageException("Server index rollback verification failed for $subscriptionId")
                     }
                 }.onFailure {
