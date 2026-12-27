@@ -335,18 +335,65 @@ object MmkvManager {
     /** Retry snapshot cleanup after a subscription was removed but storage deletion failed. */
     fun cleanupPendingSubscriptionSnapshots() = withProfileIndexLock {
         val keys = mainStorage.allKeys()
-            ?: throw ProfileStorageException("Cannot enumerate pending snapshot cleanup markers")
+            ?: throw ProfileStorageException("Cannot enumerate pending subscription deletion markers")
         keys.filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX) }
             .forEach { markerKey ->
                 val subscriptionId = markerKey.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX)
-                if (subscriptionId.isBlank() || subStorage.containsKey(subscriptionId)) return@forEach
-                if (subscriptionSnapshotRepository.delete(subscriptionId)) {
+                if (subscriptionId.isBlank()) return@forEach
+                runCatching {
+                    val pendingServerIds = ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = true,
+                        rawJson = mainStorage.decodeString(markerKey),
+                    ) ?: throw ProfileStorageException("Pending subscription deletion marker is unreadable")
+
+                    val currentSubs = ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+                        rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                    ) ?: throw ProfileStorageException("Cannot resume subscription deletion with an unreadable SUB_IDS")
+                    if (subscriptionId in currentSubs) {
+                        requireStorageWrite(
+                            mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(currentSubs.filterNot { it == subscriptionId })),
+                            "Failed to resume subscription index removal",
+                        )
+                    }
+                    requireStorageWrite(
+                        persistServerList(emptyList(), subscriptionId),
+                        "Failed to resume subscription server-index removal",
+                    )
+                    subStorage.remove(subscriptionId)
+
+                    val otherSubscriptionServers = decodeServersInOtherSubscriptions(subscriptionId)
+                    val referencedByOtherGroups = decodeServersReferencedByOtherGroups(subscriptionId)
+                    val safeReferences = if (otherSubscriptionServers == null || referencedByOtherGroups == null) {
+                        null
+                    } else {
+                        referencedByOtherGroups
+                    }
+                    val removablePayloads = ProfileReplacement.findRemovablePayloads(
+                        replacedServers = pendingServerIds,
+                        replacementServers = emptySet(),
+                        protectedServer = null,
+                        serversReferencedByOtherGroups = safeReferences,
+                        protectedServers = otherSubscriptionServers.orEmpty(),
+                    )
+                    removeProfilePayloads(removablePayloads)
+                    val selectedServer = getSelectServer()
+                    if (selectedServer != null && selectedServer in pendingServerIds &&
+                        otherSubscriptionServers != null && selectedServer !in otherSubscriptionServers
+                    ) {
+                        mainStorage.remove(KEY_SELECTED_SERVER)
+                    }
+                    mainStorage.remove(serverListKey(subscriptionId))
+
+                    if (!subscriptionSnapshotRepository.delete(subscriptionId)) {
+                        throw ProfileStorageException("Encrypted snapshot blobs remain after deletion retry")
+                    }
                     mainStorage.remove(markerKey)
                     mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
                     mainStorage.remove(snapshotRestoreBackupReadyKey(subscriptionId))
                     mainStorage.remove(snapshotRestoreAppliedKey(subscriptionId))
-                } else {
-                    Log.w(TAG, "Pending snapshot cleanup still failed for a removed subscription")
+                }.onFailure {
+                    Log.w(TAG, "Pending subscription deletion will be retried on next startup", it)
                 }
             }
     }
@@ -1158,7 +1205,6 @@ object MmkvManager {
         mainStorage.allKeys().orEmpty()
             .filter {
                 it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
-                    it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX) ||
                     it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX)
             }
             .forEach(mainStorage::remove)
@@ -1334,7 +1380,7 @@ object MmkvManager {
             // Record cleanup intent before the first destructive write. If the process dies
             // at any later point, startup can retry encrypted snapshot deletion.
             requireStorageWrite(
-                mainStorage.encode(snapshotDeletePendingKey(normalizedId), true),
+                mainStorage.encode(snapshotDeletePendingKey(normalizedId), JsonUtil.toJson(serverList)),
                 "Failed to persist subscription snapshot cleanup marker",
             )
 
