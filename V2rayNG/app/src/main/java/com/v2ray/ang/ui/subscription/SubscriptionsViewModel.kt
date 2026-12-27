@@ -48,6 +48,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     val pendingSnapshotRecoveries: StateFlow<Set<String>> = _pendingSnapshotRecoveries.asStateFlow()
     private val _pendingRemoveAllRecoveryState = MutableStateFlow<String?>(null)
     val pendingRemoveAllRecoveryState: StateFlow<String?> = _pendingRemoveAllRecoveryState.asStateFlow()
+    private val _removeAllRecoveryRetryFailed = MutableStateFlow(false)
+    val removeAllRecoveryRetryFailed: StateFlow<Boolean> = _removeAllRecoveryRetryFailed.asStateFlow()
     private var snapshotPreviewJob: Job? = null
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
@@ -136,6 +138,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             val recovered = withContext(Dispatchers.IO) {
                 MmkvManager.retryPendingRemoveAllRecovery()
             }
+            _removeAllRecoveryRetryFailed.value = !recovered
             if (recovered) {
                 toastSuccess(R.string.toast_remove_all_recovery_completed)
             } else {
