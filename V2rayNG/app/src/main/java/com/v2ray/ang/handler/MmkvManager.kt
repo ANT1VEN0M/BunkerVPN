@@ -1806,6 +1806,7 @@ object MmkvManager {
             var previousIndexJson: String? = null
             var indexExistedBefore = false
             var indexWriteAttempted = false
+            var indexRollbackSucceeded = true
             try {
                 // Capture both sides of the transaction before touching either store.
                 previousJson = if (existedBefore) {
@@ -1864,12 +1865,14 @@ object MmkvManager {
                             }
                         }
                     } catch (rollbackError: Throwable) {
+                        indexRollbackSucceeded = false
                         error.addSuppressed(rollbackError)
                         Log.e(TAG, "Subscription index rollback failed; storage state is uncertain", rollbackError)
                     }
                 }
 
-                // Restore the exact previous record or remove a partially-created one.
+                // Restore the exact previous record. For a new record, preserve it if the
+                // index rollback failed: an uncertain index may already reference this ID.
                 if (existedBefore && previousJson != null) {
                     try {
                         requireStorageWrite(subStorage.encode(key, previousJson), "Failed to roll back existing subscription record")
@@ -1880,7 +1883,7 @@ object MmkvManager {
                         error.addSuppressed(rollbackError)
                         Log.e(TAG, "Existing subscription rollback failed; storage state is uncertain", rollbackError)
                     }
-                } else if (!existedBefore) {
+                } else if (!existedBefore && indexRollbackSucceeded) {
                     try {
                         subStorage.remove(key)
                         if (subStorage.containsKey(key)) {
@@ -1890,6 +1893,11 @@ object MmkvManager {
                         error.addSuppressed(rollbackError)
                         Log.e(TAG, "New subscription rollback failed; storage state is uncertain", rollbackError)
                     }
+                } else if (!existedBefore) {
+                    error.addSuppressed(ProfileStorageException(
+                        "New subscription record was preserved because its index rollback could not be verified",
+                    ))
+                    Log.e(TAG, "Preserved new subscription record because SUB_IDS rollback is uncertain")
                 }
                 throw error
             }
