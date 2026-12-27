@@ -134,9 +134,7 @@ object MmkvManager {
     }
 
     fun hasPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
-        val normalizedId = getSubscriptionId(subscriptionId)
-        normalizedId != DEFAULT_SUBSCRIPTION_ID &&
-            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+        hasPendingSnapshotRestoreLocked(subscriptionId)
     }
 
     /**
@@ -823,6 +821,9 @@ object MmkvManager {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
             val subId = getSubscriptionId(config.subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(subId)) {
+                throw ProfileStorageException("Cannot add a profile while snapshot recovery is pending")
+            }
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 throw ProfileStorageException("Cannot add a profile to a removed subscription")
             }
@@ -1024,6 +1025,10 @@ object MmkvManager {
         withProfileIndexLock {
             val config = decodeServerConfig(guid)
             val subId = getSubscriptionId(config?.subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(subId)) {
+                Log.w(TAG, "Rejected server removal while snapshot recovery is pending")
+                return@withProfileIndexLock
+            }
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
@@ -1056,6 +1061,10 @@ object MmkvManager {
     fun removeServerViaSubid(subscriptionId: String?) {
         withProfileIndexLock {
             val subId = getSubscriptionId(subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(subId)) {
+                Log.w(TAG, "Rejected profile removal while snapshot recovery is pending")
+                return@withProfileIndexLock
+            }
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
@@ -1089,6 +1098,10 @@ object MmkvManager {
         if (guids.isEmpty()) return
         withProfileIndexLock {
             val subId = getSubscriptionId(subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(subId)) {
+                Log.w(TAG, "Rejected bulk profile removal while snapshot recovery is pending")
+                return@withProfileIndexLock
+            }
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
@@ -1308,6 +1321,10 @@ object MmkvManager {
      */
     fun encodeServerRaw(guid: String, config: String) {
         withProfileIndexLock {
+            val subId = getSubscriptionId(decodeServerConfig(guid)?.subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(subId)) {
+                throw ProfileStorageException("Cannot update raw profile data while snapshot recovery is pending")
+            }
             requireStorageWrite(
                 serverRawStorage.encode(guid, config),
                 "Failed to save raw server configuration",
@@ -1381,6 +1398,13 @@ object MmkvManager {
 
     private fun getSubscriptionId(subscriptionId: String?): String {
         return subscriptionId?.ifEmpty { DEFAULT_SUBSCRIPTION_ID } ?: DEFAULT_SUBSCRIPTION_ID
+    }
+
+    /** Must be called while holding the profile-index lock. */
+    private fun hasPendingSnapshotRestoreLocked(subscriptionId: String): Boolean {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        return normalizedId != DEFAULT_SUBSCRIPTION_ID &&
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
     }
 
     /**
@@ -1629,6 +1653,10 @@ object MmkvManager {
     fun saveSubscriptionIfPresent(subscriptionId: String, item: SubscriptionItem): Boolean =
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
+            if (hasPendingSnapshotRestoreLocked(normalizedId)) {
+                Log.w(TAG, "Deferred profile migration while snapshot recovery is pending")
+                return@withProfileIndexLock false
+            }
             if (!subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
