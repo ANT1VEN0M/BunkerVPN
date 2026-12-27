@@ -115,6 +115,7 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
             _lastGoodSnapshots.value = previews
             _pendingSnapshotRecoveries.value = pending
             _pendingRemoveAllRecoveryState.value = removeAllState
+            if (removeAllState == null) _removeAllRecoveryRetryFailed.value = false
         }
     }
 
