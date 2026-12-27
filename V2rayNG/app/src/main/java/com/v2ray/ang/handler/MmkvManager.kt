@@ -105,6 +105,14 @@ object MmkvManager {
         }
     }
 
+    /** MMKV remove() has no success result; verify marker deletion before releasing a barrier. */
+    private fun removeMainKeyAndVerify(key: String, description: String) {
+        mainStorage.remove(key)
+        if (mainStorage.containsKey(key)) {
+            throw ProfileStorageException("Could not remove $description")
+        }
+    }
+
     /**
      * Checks whether a legacy subscription has persisted state before attempting destructive
      * cleanup during startup. A malformed global subscription list is treated as unknown, not
@@ -252,9 +260,24 @@ object MmkvManager {
                     withProfileIndexLock {
                         val markerKey = snapshotCleanupMarkerKey(subscriptionId)
                         val markerJson = mainStorage.decodeString(markerKey)
-                            ?: throw ProfileStorageException("Cannot roll back deletion with an unreadable cleanup journal")
-                        val originalServers = ProfileReplacement.decodeExistingServerIndex(true, markerJson)
-                            ?: throw ProfileStorageException("Cannot decode original server GUIDs from cleanup journal")
+                        val originalServers = if (markerJson != null) {
+                            ProfileReplacement.decodeExistingServerIndex(true, markerJson)
+                                ?: throw ProfileStorageException("Cannot decode original server GUIDs from cleanup journal")
+                        } else if (mainStorage.decodeBool(markerKey, false)) {
+                            // Legacy markers only stored a boolean, not the original GUIDs.
+                            // They can be rolled back only while the old non-empty index remains.
+                            val legacyIndexKey = serverListKey(subscriptionId)
+                            val legacyIndex = ProfileReplacement.decodeExistingServerIndex(
+                                indexExists = mainStorage.containsKey(legacyIndexKey),
+                                rawJson = mainStorage.decodeString(legacyIndexKey),
+                            ) ?: throw ProfileStorageException("Cannot inspect legacy deletion index")
+                            if (legacyIndex.isEmpty()) {
+                                throw ProfileStorageException("Legacy deletion marker has no recoverable original GUID list")
+                            }
+                            legacyIndex
+                        } else {
+                            throw ProfileStorageException("Cannot roll back deletion with an unreadable cleanup journal")
+                        }
                         val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
                         val subscriptionIds = if (indexExists) {
                             ProfileReplacement.decodeExistingServerIndex(true, mainStorage.decodeString(KEY_SUB_IDS))
@@ -284,7 +307,7 @@ object MmkvManager {
                         ) {
                             throw ProfileStorageException("Interrupted subscription deletion rollback verification failed")
                         }
-                        mainStorage.remove(markerKey)
+                        removeMainKeyAndVerify(markerKey, "subscription cleanup journal")
                     }
                 } else {
                     removeSubscription(subscriptionId)
@@ -309,13 +332,13 @@ object MmkvManager {
                             rawJson = mainStorage.decodeString(indexKey),
                         ) ?: throw ProfileStorageException("Cannot inspect orphan server index for $subscriptionId")
                         if (index.isNotEmpty()) return@withProfileIndexLock
-                        mainStorage.remove(indexKey)
+                        removeMainKeyAndVerify(indexKey, "orphan subscription server index")
                     }
                     subscriptionSnapshotRepository.delete(subscriptionId)
                     val restoreKey = snapshotRestoreMarkerKey(subscriptionId)
-                    mainStorage.remove("${restoreKey}_BACKUP_READY")
-                    mainStorage.remove("${restoreKey}_APPLIED")
-                    mainStorage.remove(restoreKey)
+                    removeMainKeyAndVerify("${restoreKey}_BACKUP_READY", "orphan restore backup marker")
+                    removeMainKeyAndVerify("${restoreKey}_APPLIED", "orphan restore applied marker")
+                    removeMainKeyAndVerify(restoreKey, "orphan restore marker")
                     cleaned++
                 }
             } catch (error: Throwable) {
@@ -347,9 +370,9 @@ object MmkvManager {
                 Log.e(TAG, "Could not discard applied restore snapshots; markers remain", error)
                 return@withProfileIndexLock false
             }
-            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
-            mainStorage.remove(markerKey)
-            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+            removeMainKeyAndVerify(snapshotRestoreBackupReadyKey(normalizedId), "snapshot backup-ready marker")
+            removeMainKeyAndVerify(snapshotRestoreAppliedKey(normalizedId), "snapshot applied marker")
+            removeMainKeyAndVerify(markerKey, "snapshot restore marker")
             return@withProfileIndexLock true
         }
 
@@ -359,9 +382,9 @@ object MmkvManager {
             Log.e(TAG, "Could not discard encrypted snapshots; restore markers remain", error)
             return@withProfileIndexLock false
         }
-        mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
-        mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
-        mainStorage.remove(markerKey)
+        removeMainKeyAndVerify(snapshotRestoreBackupReadyKey(normalizedId), "snapshot backup-ready marker")
+        removeMainKeyAndVerify(snapshotRestoreAppliedKey(normalizedId), "snapshot applied marker")
+        removeMainKeyAndVerify(markerKey, "snapshot restore marker")
         true
     }
 
@@ -558,9 +581,9 @@ object MmkvManager {
                 mainStorage.encode(appliedKey, true),
                 "Failed to persist completed snapshot restore state",
             )
-            mainStorage.remove(backupReadyKey)
-            mainStorage.remove(restoreMarkerKey)
-            mainStorage.remove(appliedKey)
+            removeMainKeyAndVerify(backupReadyKey, "snapshot backup-ready marker")
+            removeMainKeyAndVerify(appliedKey, "snapshot applied marker")
+            removeMainKeyAndVerify(restoreMarkerKey, "snapshot restore marker")
             true
         }
     }.onFailure { error ->
@@ -2017,10 +2040,10 @@ object MmkvManager {
                 Log.e(TAG, "Subscription was removed; encrypted snapshot cleanup remains pending", error)
                 return@withProfileIndexLock
             }
-            mainStorage.remove(snapshotCleanupMarkerKey(normalizedId))
-            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
-            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
-            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+            removeMainKeyAndVerify(snapshotRestoreBackupReadyKey(normalizedId), "subscription restore backup marker")
+            removeMainKeyAndVerify(snapshotRestoreAppliedKey(normalizedId), "subscription restore applied marker")
+            removeMainKeyAndVerify(snapshotRestoreMarkerKey(normalizedId), "subscription restore marker")
+            removeMainKeyAndVerify(snapshotCleanupMarkerKey(normalizedId), "subscription cleanup journal")
         }
     }
 
