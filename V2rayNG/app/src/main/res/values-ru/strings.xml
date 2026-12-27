@@ -758,4 +758,10 @@
     <string name="action_retry_remove_all_recovery">Повторить восстановление</string>
     <string name="toast_remove_all_recovery_completed">Восстановление очистки профилей завершено</string>
     <string name="toast_remove_all_recovery_failed">Не удалось восстановить очистку профилей; защита остаётся включённой</string>
+
+    <string name="action_force_complete_remove_all_recovery">Удалить все профили и снять блокировку</string>
+    <string name="title_force_remove_all_recovery">Безвозвратно удалить все сохранённые профили?</string>
+    <string name="confirm_force_remove_all_recovery">Экстренное действие удалит все серверные профили, исходные конфигурации, данные пинга и зашифрованные резервные копии, чтобы снять повреждённый журнал восстановления. Записи подписок и их URL останутся. Отменить удаление нельзя.</string>
+    <string name="toast_remove_all_emergency_completed">Все профили удалены, защита восстановления снята</string>
+    <string name="toast_remove_all_emergency_failed">Экстренная очистка не удалась; защита восстановления остаётся включённой</string>
 </resources>
