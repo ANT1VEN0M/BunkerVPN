@@ -234,8 +234,15 @@ object MmkvManager {
         if (!mainStorage.containsKey(markerKey)) return@withProfileIndexLock false
 
         if (mainStorage.decodeBool(snapshotRestoreAppliedKey(normalizedId), false)) {
-            // Data application completed; finish the idempotent marker cleanup without
-            // discarding the reverse snapshot that is now the valid rollback point.
+            // The user explicitly chose to discard recovery data. Even after an applied
+            // restore, remove the reverse snapshot before releasing markers so the UI promise
+            // ("delete both encrypted copies") remains true.
+            try {
+                subscriptionSnapshotRepository.delete(normalizedId)
+            } catch (error: Throwable) {
+                Log.e(TAG, "Could not discard applied restore snapshots; markers remain", error)
+                return@withProfileIndexLock false
+            }
             mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
             mainStorage.remove(markerKey)
             mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
