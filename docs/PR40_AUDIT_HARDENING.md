@@ -113,3 +113,19 @@ Still outstanding: instrumentation tests with real MMKV multi-process access, Ke
 
 
 - Interrupted restore markers are no longer discarded when their exact slot/generation is missing or corrupt. Snapshot capture now fails closed and preserves the marker; a remote subscription replacement is also rejected while recovery is unresolved and the replacement's snapshot cannot be secured. This prevents a refresh from silently overwriting a partially restored state or converting the reverse snapshot into an apparent Last-Good target.
+
+
+
+
+## PR #43 audit-blocker follow-up — branch `fix/pr43-audit-blockers`
+
+- `encodeSubscription` now validates the existing subscription index before changing a record. If the record write or index publication fails, it restores the exact prior JSON for an existing subscription or removes a newly-created record; rollback failures are attached to the original exception and logged.
+- Every profile mutation path (remote refresh, append and manual import) is rejected while a restore marker or restore-applied marker is present. This prevents an import from replacing profiles while recovery is incomplete.
+- Restore treats a present-but-undecodable marker as pending recovery and fails closed instead of falling back to the latest slot.
+- Last-Good preview is hidden while recovery markers remain, preventing the reverse snapshot from being presented as the normal backup.
+- Exact pinned snapshot loads bypass the ordinary seven-day retention check. The seven-day TTL still applies to normal latest-snapshot selection, but cannot expire a generation in the middle of a pinned recovery transaction.
+- Subscription deletion writes a durable snapshot-cleanup marker before destructive index changes. Snapshot deletion is verified; recovery markers are released only after both blobs are confirmed absent. Startup retries pending deletions for subscriptions whose records are already gone.
+- `removeAllServer` also clears pending-delete and legacy-index migration markers.
+- The subscription editor now treats persistence as the save result. A failure to schedule the initial refresh is logged separately and no longer leaves the editor open after a successful save.
+
+Remaining limits: a pinned snapshot that is genuinely corrupt/unreadable still requires an explicit recovery/reset UX; this branch deliberately does not silently discard recovery markers. Real MMKV multi-process, Keystore and process-kill instrumentation tests are still required.
