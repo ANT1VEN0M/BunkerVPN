@@ -131,6 +131,44 @@ object MmkvManager {
             subscriptionSnapshotRepository.hasAny(normalizedId)
     }
 
+    fun hasPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        normalizedId != DEFAULT_SUBSCRIPTION_ID &&
+            mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+    }
+
+    /**
+     * Explicitly abandons an interrupted restore after user confirmation. Both encrypted
+     * snapshots are deleted before markers are cleared, so a failed deletion leaves the
+     * recovery state visible and continues to block profile replacement.
+     */
+    fun discardPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
+        val normalizedId = getSubscriptionId(subscriptionId)
+        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) return@withProfileIndexLock false
+        val markerKey = snapshotRestoreMarkerKey(normalizedId)
+        if (!mainStorage.containsKey(markerKey)) return@withProfileIndexLock false
+
+        if (mainStorage.decodeBool(snapshotRestoreAppliedKey(normalizedId), false)) {
+            // Data application completed; finish the idempotent marker cleanup without
+            // discarding the reverse snapshot that is now the valid rollback point.
+            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
+            mainStorage.remove(markerKey)
+            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+            return@withProfileIndexLock true
+        }
+
+        try {
+            subscriptionSnapshotRepository.delete(normalizedId)
+        } catch (error: Throwable) {
+            Log.e(TAG, "Could not discard encrypted snapshots; restore markers remain", error)
+            return@withProfileIndexLock false
+        }
+        mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
+        mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+        mainStorage.remove(markerKey)
+        true
+    }
+
     fun getLastGoodSnapshotPreview(subscriptionId: String): SubscriptionSnapshotPreview? =
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subscriptionId)
