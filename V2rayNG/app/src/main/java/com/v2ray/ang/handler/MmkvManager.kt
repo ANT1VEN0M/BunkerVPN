@@ -1479,10 +1479,25 @@ object MmkvManager {
                 ),
                 "Failed to persist remove-all backup manifest",
             )
+            val expectedManifest = JsonUtil.toJson(subscriptionIds)
+            if (mainStorage.decodeString(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST) != expectedManifest) {
+                throw ProfileStorageException("Remove-all backup manifest read-back verification failed")
+            }
+            originalIndexes.forEach { (subscriptionId, original) ->
+                val expectedBackup = if (originalIndexPresence.getValue(subscriptionId)) {
+                    JsonUtil.toJson(original)
+                } else "__ABSENT__"
+                if (mainStorage.decodeString("$KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX$subscriptionId") != expectedBackup) {
+                    throw ProfileStorageException("Remove-all index backup read-back verification failed for $subscriptionId")
+                }
+            }
             requireStorageWrite(
                 mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
                 "Failed to mark remove-all operation as pending",
             )
+            if (mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) != "PREPARED") {
+                throw ProfileStorageException("Remove-all PREPARED marker read-back verification failed")
+            }
             val attemptedIndexes = mutableListOf<String>()
             try {
                 subscriptionIds.forEach { subscriptionId ->
@@ -1533,11 +1548,17 @@ object MmkvManager {
                 mainStorage.encode(KEY_REMOVE_ALL_PENDING, "COMMITTED"),
                 "Failed to commit remove-all intent after clearing indexes",
             )
+            if (mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) != "COMMITTED") {
+                throw ProfileStorageException("Remove-all COMMITTED marker read-back verification failed")
+            }
         }
         val profileIds = profileFullStorage.allKeys().orEmpty()
         val count = profileIds.size
         // A global profile clear invalidates even a selection that was already dangling.
         mainStorage.remove(KEY_SELECTED_SERVER)
+        if (mainStorage.containsKey(KEY_SELECTED_SERVER)) {
+            throw ProfileStorageException("Remove-all could not clear the selected server marker")
+        }
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
@@ -1585,6 +1606,11 @@ object MmkvManager {
             .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
             .forEach(mainStorage::remove)
         mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
+        if (mainStorage.containsKey(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST) ||
+            mainStorage.allKeys().orEmpty().any { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+        ) {
+            throw ProfileStorageException("Remove-all left its index backup journal behind")
+        }
         mainStorage.remove(KEY_REMOVE_ALL_PENDING)
         if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
             throw ProfileStorageException("Could not clear completed remove-all journal")
