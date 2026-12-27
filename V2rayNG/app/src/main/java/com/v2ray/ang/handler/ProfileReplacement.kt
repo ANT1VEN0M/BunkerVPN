@@ -5,6 +5,10 @@ import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
 
+    /** A blank suffix is a malformed ownership index; callers must fail closed. */
+    fun hasEmptyServerIndexId(keys: Collection<String>, prefix: String): Boolean =
+        keys.any { it.startsWith(prefix) && it.removePrefix(prefix).isBlank() }
+
     /**
      * Reads an existing subscription index without treating a corrupt index as an empty list.
      * A missing key is a new subscription; a present but unreadable key must fail closed.
