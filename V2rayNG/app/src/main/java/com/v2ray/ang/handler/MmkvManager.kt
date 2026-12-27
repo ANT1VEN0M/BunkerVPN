@@ -831,7 +831,8 @@ object MmkvManager {
             val raw = profileFullStorage.decodeString(guid) ?: return@withProfileIndexLock false
             val profile = JsonUtil.fromJsonSafe(raw, ProfileItem::class.java)
                 ?: throw ProfileStorageException("Cannot update unreadable profile $guid")
-            if (hasPendingSnapshotRestoreLocked(profile.subscriptionId)) {
+            val owners = subscriptionIdsForServerLocked(guid) + getSubscriptionId(profile.subscriptionId)
+            if (owners.any(::hasPendingSnapshotRestoreLocked)) {
                 Log.w(TAG, "Deferred profile migration while snapshot recovery is pending")
                 return@withProfileIndexLock false
             }
@@ -1436,6 +1437,13 @@ object MmkvManager {
     internal fun removeOrphanedServerProfiles(): Int? = synchronized(mainStorage) {
         mainStorage.lock()
         try {
+            val markerKeys = mainStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot inspect restore markers before orphan cleanup")
+            if (markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                    !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }) {
+                Log.w(TAG, "Orphan profile cleanup is blocked while snapshot recovery is pending")
+                return@synchronized null
+            }
             val indexedServersBySubscription = mainStorage.allKeys().orEmpty()
                 .asSequence()
                 .filter { key -> key.startsWith(KEY_SUB_SERVER_PREFIX) }
@@ -1487,6 +1495,7 @@ object MmkvManager {
         val keys = mainStorage.allKeys()
             ?: throw ProfileStorageException("Cannot enumerate profile owners while storage keys are unreadable")
         val owners = linkedSetOf<String>()
+        decodeServerConfig(guid)?.subscriptionId?.let { owners.add(getSubscriptionId(it)) }
         keys.filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }.forEach { key ->
             val raw = mainStorage.decodeString(key)
                 ?: throw ProfileStorageException("Cannot read profile ownership index $key")
