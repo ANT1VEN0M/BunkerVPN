@@ -232,10 +232,7 @@ object MmkvManager {
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
             val markerExists = mainStorage.containsKey(restoreMarkerKey)
             val decodedMarker = if (markerExists) mainStorage.decodeString(restoreMarkerKey) else null
-            val hasPendingRestoreMarker = ProfileReplacement.hasPendingRestore(
-                hasMarkerKey = markerExists,
-                markerValueReadable = decodedMarker != null,
-            )
+            val hasPendingRestoreMarker = ProfileReplacement.hasPendingRestore(markerExists)
             if (hasPendingRestoreMarker && decodedMarker == null) {
                 Log.e(TAG, "Restore marker exists but is unreadable; refusing fallback restore")
                 return@withProfileIndexLock false
