@@ -752,4 +752,5 @@
     <string name="acc_discard_snapshot_recovery">Discard interrupted snapshot recovery</string>
     <string name="toast_snapshot_recovery_discarded">Recovery state and saved backups discarded</string>
     <string name="toast_snapshot_recovery_discard_failed">Could not discard recovery state; it remains protected</string>
+    <string name="orphan_snapshot_recovery_description">Recovery marker has no subscription entry</string>
 </resources>
