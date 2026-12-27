@@ -203,8 +203,12 @@ object MmkvManager {
             val listedSubscriptionIds = ProfileReplacement.decodeExistingServerIndex(
                 indexExists = mainStorage.containsKey(KEY_SUB_IDS),
                 rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-            ) ?: throw ProfileStorageException("Cannot inspect subscription index during orphan restore cleanup")
-            val restoreOnlyIds = keys
+            )
+            // A damaged global subscription index must not prevent independent deletion
+            // journals from being retried. It only disables orphan-restore auto-classification.
+            val restoreOnlyIds = if (listedSubscriptionIds == null) {
+                emptyList()
+            } else keys
                 .filter {
                     it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
                         !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
@@ -1788,7 +1792,12 @@ object MmkvManager {
             // Legacy boolean markers fall back to the currently published index.
             val serverList = if (mainStorage.containsKey(cleanupMarkerKey)) {
                 val markerValue = mainStorage.decodeString(cleanupMarkerKey)
-                if (markerValue == null) indexServerList else {
+                if (markerValue == null) {
+                    // Only the historical boolean marker is eligible for the legacy fallback.
+                    // An unreadable value of any other type must not silently lose original GUIDs.
+                    if (mainStorage.decodeBool(cleanupMarkerKey, false)) indexServerList
+                    else throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
+                } else {
                     ProfileReplacement.decodeExistingServerIndex(true, markerValue)
                         ?: throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
                 }
