@@ -146,8 +146,12 @@ object MmkvManager {
         // are wiped. Resume the explicit remove-all operation before processing per-subscription
         // snapshot markers; key presence is fail-closed even if its value is unreadable.
         if (withProfileIndexLock { mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) }) {
-            runCatching { removeAllServer() }
-                .onFailure { Log.w(TAG, "Interrupted remove-all operation remains pending", it) }
+            try {
+                removeAllServer()
+            } catch (error: Throwable) {
+                Log.w(TAG, "Interrupted remove-all operation remains pending; per-subscription cleanup is deferred", error)
+                return 0
+            }
         }
         // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
         // dedicated cleanup marker is a durable deletion intent and must resume removeSubscription.
@@ -1274,7 +1278,9 @@ object MmkvManager {
         // This store contains only encrypted subscription snapshots. Clear it wholesale so
         // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
         subscriptionSnapshotStorage.clearAll()
-        mainStorage.allKeys().orEmpty()
+        val cleanupKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Could not enumerate cleanup markers after remove-all")
+        cleanupKeys
             .filter {
                 it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
                     it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) ||
@@ -1284,6 +1290,17 @@ object MmkvManager {
         subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
         if (subscriptionSnapshotStorage.allKeys()?.isNotEmpty() != false) {
             throw ProfileStorageException("Could not verify that subscription snapshots were cleared")
+        }
+        val remainingKeys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Could not verify remove-all cleanup markers")
+        if (remainingKeys.any {
+                it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                    it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) ||
+                    it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX) ||
+                    it.startsWith(KEY_SUB_SERVER_PREFIX)
+            }
+        ) {
+            throw ProfileStorageException("Remove-all left subscription cleanup metadata behind")
         }
         mainStorage.remove(KEY_REMOVE_ALL_PENDING)
         count
