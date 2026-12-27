@@ -266,7 +266,10 @@ blank, malformed, wrong-typed, duplicate, or otherwise invalid index rejects the
 The permissive `decodeServerList()` remains only for display/compatibility reads. The strict
 path is applied to single-profile insertion, manual and remote batch imports (append and
 replace), and single/bulk/subscription-wide removals. The orphan cleaner already aborts its
-classification if any existing index is unreadable, preserving payloads.
+classification if any existing index is unreadable, preserving payloads. A malformed
+`SUB_SERVERS_` key with an empty subscription suffix is also treated as unknown ownership:
+profile deletion and ownership-sensitive metadata updates fail closed, and strict migration
+enumeration refuses to skip that index.
 
 Subscription metadata creation and update now also respect the global recovery barrier.
 Recovery-marker removal is verified by reading key presence back; the primary restore or
