@@ -54,6 +54,7 @@ object MmkvManager {
     private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
     private const val KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX = "BUNKER_SNAPSHOT_CLEANUP_"
     private const val KEY_REMOVE_ALL_PENDING = "BUNKER_REMOVE_ALL_PENDING"
+    private const val KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX = "BUNKER_REMOVE_ALL_INDEX_"
     private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
@@ -1323,7 +1324,53 @@ object MmkvManager {
      * @return The number of server configurations removed.
      */
     fun removeAllServer(): Int = withProfileIndexLock {
-        if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+        val removeAllMarkerExists = mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
+        val removeAllMarkerState = if (removeAllMarkerExists) {
+            mainStorage.decodeString(KEY_REMOVE_ALL_PENDING)
+                ?: throw ProfileStorageException("Remove-all journal is unreadable; refusing destructive recovery")
+        } else null
+
+        // PREPARED is never permission to continue deleting. Restore the exact indexes
+        // persisted before the transaction began, then release the barrier. A subsequent
+        // explicit user action can start a fresh remove-all transaction.
+        if (removeAllMarkerState == "PREPARED") {
+            val backupKeys = mainStorage.allKeys()
+                ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+                ?: throw ProfileStorageException("Cannot enumerate remove-all index journal")
+            if (backupKeys.isEmpty()) {
+                throw ProfileStorageException("PREPARED remove-all journal has no index backup; recovery is blocked")
+            }
+            backupKeys.forEach { backupKey ->
+                val subscriptionId = backupKey.removePrefix(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX)
+                val raw = mainStorage.decodeString(backupKey)
+                    ?: throw ProfileStorageException("Remove-all index backup is unreadable for $subscriptionId")
+                val original = ProfileReplacement.decodeExistingServerIndex(true, raw)
+                    ?: throw ProfileStorageException("Remove-all index backup is corrupt for $subscriptionId")
+                requireStorageWrite(
+                    persistServerList(original, subscriptionId),
+                    "Failed to roll back interrupted remove-all index for $subscriptionId",
+                )
+                val verified = ProfileReplacement.decodeExistingServerIndex(
+                    mainStorage.containsKey(serverListKey(subscriptionId)),
+                    mainStorage.decodeString(serverListKey(subscriptionId)),
+                )
+                if (verified != original) {
+                    throw ProfileStorageException("Interrupted remove-all rollback verification failed for $subscriptionId")
+                }
+            }
+            backupKeys.forEach(mainStorage::remove)
+            mainStorage.remove(KEY_REMOVE_ALL_PENDING)
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+                throw ProfileStorageException("Could not clear recovered PREPARED remove-all journal")
+            }
+            return@withProfileIndexLock 0
+        }
+        if (removeAllMarkerExists && removeAllMarkerState != "COMMITTED") {
+            throw ProfileStorageException("Unknown remove-all journal state; refusing destructive recovery")
+        }
+        val resumingCommittedRemoveAll = removeAllMarkerState == "COMMITTED"
+
+        if (!removeAllMarkerExists) {
             val keysBeforeClear = mainStorage.allKeys()
                 ?: throw ProfileStorageException("Cannot inspect pending restores before remove-all")
             if (keysBeforeClear.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
@@ -1362,24 +1409,38 @@ object MmkvManager {
                 "Cannot clear all servers because the index for $subscriptionId is unreadable",
             )
         }
-        // Durable intent lets startup finish a bulk clear if the process dies after any index
-        // mutation. Keep the marker until all payload stores and indexes are verified empty.
-        requireStorageWrite(
-            mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
-            "Failed to mark remove-all operation as pending",
-        )
-        val attemptedIndexes = mutableListOf<String>()
-        try {
-            subscriptionIds.forEach { subscriptionId ->
-                // Include the current index before writing: even a failed storage write must
-                // be included in rollback verification in case the backend partially applied it.
-                attemptedIndexes.add(subscriptionId)
+        // Persist every original index before publishing PREPARED. If the process dies
+        // during index clearing, startup can restore the exact pre-transaction state.
+        if (!resumingCommittedRemoveAll) {
+            val staleBackupKeys = mainStorage.allKeys()
+                ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+                ?: throw ProfileStorageException("Cannot enumerate stale remove-all index backups")
+            staleBackupKeys.forEach(mainStorage::remove)
+            originalIndexes.forEach { (subscriptionId, original) ->
                 requireStorageWrite(
-                    persistServerList(emptyList(), subscriptionId),
-                    "Failed to clear server index for subscription $subscriptionId",
+                    mainStorage.encode(
+                        "$KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX$subscriptionId",
+                        JsonUtil.toJson(original),
+                    ),
+                    "Failed to persist remove-all index backup for $subscriptionId",
                 )
             }
-        } catch (error: Throwable) {
+            requireStorageWrite(
+                mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
+                "Failed to mark remove-all operation as pending",
+            )
+            val attemptedIndexes = mutableListOf<String>()
+            try {
+                subscriptionIds.forEach { subscriptionId ->
+                    // Include the current index before writing: even a failed storage write must
+                    // be included in rollback verification in case the backend partially applied it.
+                    attemptedIndexes.add(subscriptionId)
+                    requireStorageWrite(
+                        persistServerList(emptyList(), subscriptionId),
+                        "Failed to clear server index for subscription $subscriptionId",
+                    )
+                }
+            } catch (error: Throwable) {
             var rollbackSucceeded = true
             attemptedIndexes.asReversed().forEach { subscriptionId ->
                 runCatching {
@@ -1399,15 +1460,19 @@ object MmkvManager {
                     Log.e(TAG, "Failed to roll back server index for subscription $subscriptionId", it)
                 }
             }
-            if (rollbackSucceeded) mainStorage.remove(KEY_REMOVE_ALL_PENDING)
-            else Log.e(TAG, "Remove-all rollback incomplete; automatic deletion is disabled")
+            if (rollbackSucceeded) {
+                mainStorage.allKeys().orEmpty()
+                    .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+                    .forEach(mainStorage::remove)
+                mainStorage.remove(KEY_REMOVE_ALL_PENDING)
+            } else Log.e(TAG, "Remove-all rollback incomplete; automatic deletion is disabled")
             throw error
+            }
+            requireStorageWrite(
+                mainStorage.encode(KEY_REMOVE_ALL_PENDING, "COMMITTED"),
+                "Failed to commit remove-all intent after clearing indexes",
+            )
         }
-
-        requireStorageWrite(
-            mainStorage.encode(KEY_REMOVE_ALL_PENDING, "COMMITTED"),
-            "Failed to commit remove-all intent after clearing indexes",
-        )
         val profileIds = profileFullStorage.allKeys().orEmpty()
         val count = profileIds.size
         // A global profile clear invalidates even a selection that was already dangling.
@@ -1455,7 +1520,13 @@ object MmkvManager {
         ) {
             throw ProfileStorageException("Remove-all left subscription cleanup metadata behind")
         }
+        mainStorage.allKeys().orEmpty()
+            .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
+            .forEach(mainStorage::remove)
         mainStorage.remove(KEY_REMOVE_ALL_PENDING)
+        if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+            throw ProfileStorageException("Could not clear completed remove-all journal")
+        }
         count
     }
 
