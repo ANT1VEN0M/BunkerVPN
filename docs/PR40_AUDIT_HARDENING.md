@@ -129,3 +129,8 @@ Branch: `fix/pr43-audit-findings`, based on PR #43 head
 - Initial subscription update scheduling is now best-effort after the subscription record is committed, preventing a scheduling exception from leaving the editor open and allowing duplicate creation.
 
 Still outstanding: device-level MMKV multi-process and Keystore tests, forced process termination at each recovery boundary, and end-to-end UI validation on Android. Build/CI success alone does not establish those guarantees.
+
+
+### Follow-up: durable snapshot cleanup marker
+
+A dedicated `BUNKER_SNAPSHOT_CLEANUP_<subscriptionId>` marker is now published before the subscription record is removed. This covers the case where a subscription had no pending restore marker but its encrypted snapshot deletion failed or the process died during deletion. Startup cleanup scans both restore markers and cleanup markers, retries deletion for subscriptions whose records are absent, and removes the markers only after the snapshot repository deletion succeeds. `removeAllServer` clears the new cleanup-marker prefix together with the snapshot store.
