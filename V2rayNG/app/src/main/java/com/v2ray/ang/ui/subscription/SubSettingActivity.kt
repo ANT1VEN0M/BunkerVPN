@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,6 +126,8 @@ fun SubSettingScreen(
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
     val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
+    val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
+    val orphanRecoveryIds = pendingSnapshotRecoveries.filterNot { it in listedSubscriptionIds }.sorted()
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
@@ -165,6 +168,44 @@ fun SubSettingScreen(
                 .verticalScrollbar(lazyListState),
             contentPadding = NavigationBarsBottomPadding()
         ) {
+            if (orphanRecoveryIds.isNotEmpty()) {
+                item(key = "orphan-snapshot-recovery-markers") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_discard_snapshot_recovery),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        orphanRecoveryIds.forEach { orphanId ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(orphanId, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "Recovery marker has no subscription entry",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    discardRecoveryTarget = SubscriptionDeleteTarget(
+                                        orphanId,
+                                        "Orphan recovery $orphanId",
+                                    )
+                                }) {
+                                    Text(stringResource(R.string.action_discard_recovery))
+                                }
+                            }
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
             itemsIndexed(
                 items = subscriptions,
                 key = { _, item -> item.guid }
