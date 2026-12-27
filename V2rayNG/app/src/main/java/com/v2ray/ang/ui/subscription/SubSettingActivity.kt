@@ -89,6 +89,7 @@ class SubSettingActivity : BaseComponentActivity() {
             onRemoveSub = { subId -> removeSub(subId) },
             onRestoreSnapshot = viewModel::restoreLastGoodSnapshot,
             onDiscardSnapshotRecovery = viewModel::discardPendingSnapshotRestore,
+            onForceCompleteRemoveAllRecovery = viewModel::forceCompletePendingRemoveAllRecovery,
             onShareQRCode = viewModel::shareQRCode,
             onShareClipboard = { url ->
                 Utils.setClipboard(this, url)
@@ -118,6 +119,7 @@ fun SubSettingScreen(
     onRemoveSub: (String) -> Unit,
     onRestoreSnapshot: (String) -> Unit,
     onDiscardSnapshotRecovery: (String) -> Unit,
+    onForceCompleteRemoveAllRecovery: () -> Unit,
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
@@ -132,6 +134,7 @@ fun SubSettingScreen(
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
     var discardRecoveryTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
+    var showForceRemoveAllRecoveryDialog by remember { mutableStateOf(false) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -190,6 +193,12 @@ fun SubSettingScreen(
                         )
                         TextButton(onClick = viewModel::retryPendingRemoveAllRecovery) {
                             Text(stringResource(R.string.action_retry_remove_all_recovery))
+                        }
+                        TextButton(onClick = { showForceRemoveAllRecoveryDialog = true }) {
+                            Text(
+                                text = stringResource(R.string.action_force_complete_remove_all_recovery),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                     ItemDivider()
@@ -412,6 +421,30 @@ fun SubSettingScreen(
             },
             dismissButton = {
                 TextButton(onClick = { discardRecoveryTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showForceRemoveAllRecoveryDialog) {
+        AlertDialog(
+            onDismissRequest = { showForceRemoveAllRecoveryDialog = false },
+            title = { Text(stringResource(R.string.title_force_remove_all_recovery)) },
+            text = { Text(stringResource(R.string.confirm_force_remove_all_recovery)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showForceRemoveAllRecoveryDialog = false
+                    onForceCompleteRemoveAllRecovery()
+                }) {
+                    Text(
+                        text = stringResource(R.string.action_force_complete_remove_all_recovery),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForceRemoveAllRecoveryDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
