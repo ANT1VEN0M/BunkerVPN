@@ -210,3 +210,38 @@ as proof of those behaviors.
 ### Roll back both subscription stores on failed publication
 
 Subscription creation/replacement now captures the exact pre-write `SUB_IDS` value and whether the key existed before changing either store. If index publication fails, it restores or removes the index to match that original state and verifies the read-back. It then restores the previous subscription JSON. A newly-created record is removed only when index rollback is verified; if the index state is uncertain, the record is preserved so a possibly-published ID cannot become dangling. Rollback failures are attached to the original error and logged; the operation never reports success when either side cannot be verified.
+
+
+### Follow-up audit hardening — remove-all, global import barrier, and orphan recovery
+
+The remove-all journal now persists every original per-subscription index before writing
+`PREPARED`. A separate manifest lists the complete expected backup set; startup verifies
+that manifest and every backup before attempting rollback. Backups preserve the distinction
+between a missing index key and an intentionally empty index. A `PREPARED` transaction
+restores and verifies the original indexes before releasing its barrier. If rollback fails,
+the journal and backups remain for another retry. A `COMMITTED` transaction resumes payload
+cleanup without being downgraded to `PREPARED`. Journal writes and selected-server removal
+are read back before the operation is acknowledged.
+
+All `saveServerProfiles()` paths now consult the global recovery barrier, including default
+imports and manual append imports. A non-default destination must still exist in subscription
+storage, regardless of whether the import is manual or remote. Subscription deletion is
+blocked while any restore/remove-all recovery is pending, preventing deletion of the only UI
+entry that could expose a restore marker.
+
+The subscriptions screen now enumerates restore-marker keys independently of subscription
+rows. Orphan markers are displayed with an explicit discard action; the discard operation no
+longer requires the subscription record to exist. This makes the recovery barrier manageable
+when a stale marker outlives its subscription row. Restore commit and reverse-snapshot-ready
+signals use marker-key presence because those keys are only written after their respective
+phases complete, avoiding a false fallback from typed boolean decoding.
+
+Subscription order writes merge the requested UI order with still-live IDs from the current
+index and storage, so a stale screen cannot hide a subscription created by another process.
+A corrupt global `SUB_IDS` index no longer prevents independent deletion journals from being
+retried. The legacy boolean cleanup-marker fallback is accepted only when the stored value
+decodes as boolean true; other unreadable values fail closed.
+
+These changes still require real-device instrumentation for MMKV MULTI_PROCESS, process-kill
+boundaries, Keystore behavior, and cross-process import/restore races. CI unit/build success
+does not replace those tests.
