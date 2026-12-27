@@ -249,3 +249,36 @@ failed subscription-index publication also verifies the restored server-index re
 These changes still require real-device instrumentation for MMKV MULTI_PROCESS, process-kill
 boundaries, Keystore behavior, and cross-process import/restore races. CI unit/build success
 does not replace those tests.
+
+
+### Follow-up findings from the independent PR #45 audit
+
+All profile mutation paths now use a strict existing-index decoder before writing payloads or
+publishing/removing indexes. A missing index is treated as a new empty bucket; a present but
+blank, malformed, wrong-typed, duplicate, or otherwise invalid index rejects the mutation.
+The permissive `decodeServerList()` remains only for display/compatibility reads. The strict
+path is applied to single-profile insertion, manual and remote batch imports (append and
+replace), and single/bulk/subscription-wide removals. The orphan cleaner already aborts its
+classification if any existing index is unreadable, preserving payloads.
+
+Subscription metadata creation and update now also respect the global recovery barrier.
+Recovery-marker removal is verified by reading key presence back; the primary restore or
+cleanup marker is removed last. Startup rollback accepts the legacy boolean cleanup marker
+only when it decodes to true and the still-present index contains a recoverable non-empty GUID
+list. It does not claim to reconstruct GUIDs from an already-cleared legacy index.
+
+The subscriptions screen now exposes the remove-all journal state and a guarded retry action.
+The retry API requires a marker to still exist, so it cannot accidentally start a new remove-all.
+A valid `PREPARED` journal rolls back and a valid `COMMITTED` journal resumes the user's
+previously committed clear. Unknown or unreadable journals remain fail-closed; a safe
+payload-preserving recovery path for damaged remove-all backups is still under design and must
+not be replaced by simply deleting the barrier.
+
+After a committed remove-all, cleanup enumerates and verifies every remaining
+`SUB_SERVERS_*` key directly, including malformed keys with an empty suffix, so such a key
+cannot keep the committed transaction in an endless retry loop.
+
+Unit tests now exercise strict index decoding for absent, intentionally empty, malformed,
+wrong-typed, duplicate, blank-entry, and valid indexes. They do not simulate actual MMKV
+corruption or multi-process behavior. The two high-severity scenarios still require Android
+instrumentation and a reviewed recovery design for damaged remove-all journals.
