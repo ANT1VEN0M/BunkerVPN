@@ -278,8 +278,9 @@ The subscriptions screen exposes the remove-all journal state and a guarded retr
 The retry API requires a marker to still exist, so it cannot accidentally start a new remove-all.
 A valid `PREPARED` journal rolls back and a valid `COMMITTED` journal resumes the user's
 previously committed clear. Unknown or unreadable journals remain fail-closed during automatic
-recovery. For a damaged journal that cannot be repaired, the UI now offers a separate,
-confirmation-gated emergency action that **finishes deleting all server profiles**, raw configs,
+recovery. For a damaged journal that cannot be repaired, the UI exposes a separate,
+confirmation-gated emergency action only when the marker is unknown/unreadable or a normal
+recovery retry has failed. That action **finishes deleting all server profiles**, raw configs,
 affiliation/ping data, and encrypted snapshots, then removes the barrier only after read-back
 verification. Subscription records and their URLs are retained. This is intentionally
 destructive and is not presented as a data-preserving repair; it exists so a corrupted journal
