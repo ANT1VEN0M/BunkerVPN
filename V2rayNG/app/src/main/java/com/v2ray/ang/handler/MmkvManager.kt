@@ -869,6 +869,21 @@ object MmkvManager {
     }
 
     /**
+     * Reads an index before a mutation. Missing means a new/empty bucket; a present but
+     * malformed value is an error, never an empty list. Caller must hold withProfileIndexLock.
+     */
+    private fun decodeServerListForMutationLocked(subscriptionId: String): MutableList<String> {
+        val key = serverListKey(subscriptionId)
+        val decoded = ProfileReplacement.decodeExistingServerIndex(
+            indexExists = mainStorage.containsKey(key),
+            rawJson = mainStorage.decodeString(key),
+        ) ?: throw ProfileStorageException(
+            "Cannot modify profiles because the server index for $subscriptionId is unreadable",
+        )
+        return decoded.toMutableList()
+    }
+
+    /**
      * Decodes all server list (merged from all subscriptions including default subscription).
      * Use this when you need the complete server list.
      *
@@ -989,13 +1004,13 @@ object MmkvManager {
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 throw ProfileStorageException("Cannot add a profile to a removed subscription")
             }
+            // Validate the existing index before writing any payload. A corrupt index must
+            // never be replaced by a list containing only the newly imported profile.
+            val serverList = decodeServerListForMutationLocked(subId)
             requireStorageWrite(
                 profileFullStorage.encode(key, JsonUtil.toJson(config)),
                 "Failed to save profile payload",
             )
-
-            // Use default subscription for servers without subscription
-            val serverList = decodeServerList(subId)
 
             if (!serverList.contains(key)) {
                 serverList.add(0, key)
@@ -1056,22 +1071,16 @@ object MmkvManager {
                 Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
                 return@withProfileIndexLock false
             }
-            val replacedServers = if (append) {
-                emptyList()
-            } else if (protectSubscriptionShrink) {
-                val indexKey = serverListKey(subscriptionId)
-                val decodedIndex = ProfileReplacement.decodeExistingServerIndex(
-                    indexExists = mainStorage.containsKey(indexKey),
-                    rawJson = mainStorage.decodeString(indexKey),
-                )
-                if (decodedIndex == null) {
-                    Log.w(TAG, "Rejected subscription replacement because its existing server index is unreadable")
-                    return@withProfileIndexLock false
-                }
-                decodedIndex
-            } else {
-                decodeServerList(subscriptionId).toList()
+            // Validate the destination index for every path (remote/manual, append/replace)
+            // before snapshots or payload writes. The UI decoder remains permissive; mutation
+            // code must never interpret a present corrupt index as an empty bucket.
+            val existingServers = try {
+                decodeServerListForMutationLocked(normalizedSubscriptionId)
+            } catch (error: ProfileStorageException) {
+                Log.w(TAG, "Rejected profile batch because its existing server index is unreadable", error)
+                return@withProfileIndexLock false
             }
+            val replacedServers = if (append) emptyList() else existingServers.toList()
             if (protectSubscriptionShrink && !append) {
                 val oldProfiles = replacedServers.map(::decodeServerConfig)
                 // An unreadable baseline makes the shrink ratio unknowable; do not overwrite it remotely.
@@ -1143,7 +1152,7 @@ object MmkvManager {
             }
 
             val serverList = if (append) {
-                decodeServerList(subscriptionId)
+                existingServers
             } else {
                 ProfileReplacement.findKeptGroups(
                     replacedProfiles = replacedServers.associateWith(::decodeServerConfig),
@@ -1199,8 +1208,8 @@ object MmkvManager {
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
+            val serverList = decodeServerListForMutationLocked(subId)
             val otherOwners = decodeServersInOtherSubscriptions(subId)
-            val serverList = decodeServerList(subId)
             if (!serverList.remove(guid)) return@withProfileIndexLock
 
             requireStorageWrite(
@@ -1235,7 +1244,7 @@ object MmkvManager {
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
-            val serverList = decodeServerList(subId)
+            val serverList = decodeServerListForMutationLocked(subId)
             val otherOwners = decodeServersInOtherSubscriptions(subId)
             requireStorageWrite(
                 persistServerList(emptyList(), subId),
@@ -1272,7 +1281,7 @@ object MmkvManager {
             if (subId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(subId)) {
                 return@withProfileIndexLock
             }
-            val serverList = decodeServerList(subId)
+            val serverList = decodeServerListForMutationLocked(subId)
             val removed = serverList.filter { it in guids }.distinct()
             if (removed.isEmpty()) return@withProfileIndexLock
 
