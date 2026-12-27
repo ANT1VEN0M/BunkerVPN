@@ -1668,7 +1668,15 @@ object MmkvManager {
                     it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX)
             }
             .forEach(mainStorage::remove)
-        subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
+        // A malformed legacy key with an empty subscription suffix is not represented in
+        // subscriptionIds. Once payload deletion is committed, remove every remaining index
+        // key directly so it cannot trap COMMITTED recovery in an endless retry loop.
+        val allServerIndexKeys = mainStorage.allKeys()
+            ?.filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            ?: throw ProfileStorageException("Could not enumerate remaining server indexes")
+        allServerIndexKeys.forEach { key ->
+            removeMainKeyAndVerify(key, "server index $key")
+        }
         mainStorage.remove(KEY_ANG_CONFIGS)
         if (mainStorage.containsKey(KEY_ANG_CONFIGS)) {
             throw ProfileStorageException("Remove-all left the legacy server index behind")
@@ -2078,6 +2086,9 @@ object MmkvManager {
     fun encodeSubscription(guid: String, subItem: SubscriptionItem): String {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
+            if (hasPendingSnapshotRestoreLocked(key)) {
+                throw ProfileStorageException("Cannot create or update a subscription while profile recovery is pending")
+            }
             val existedBefore = subStorage.containsKey(key)
             var previousJson: String? = null
             var previousIndexJson: String? = null
@@ -2206,6 +2217,10 @@ object MmkvManager {
         transform: (SubscriptionItem) -> Unit,
     ): Boolean = withProfileIndexLock {
         val normalizedId = getSubscriptionId(subscriptionId)
+        if (hasPendingSnapshotRestoreLocked(normalizedId)) {
+            Log.w(TAG, "Deferred subscription metadata update while profile recovery is pending")
+            return@withProfileIndexLock false
+        }
         if (!subStorage.containsKey(normalizedId)) {
             return@withProfileIndexLock false
         }
