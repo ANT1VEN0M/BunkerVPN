@@ -111,9 +111,8 @@ class ProfileReplacementTest {
 
     @Test
     fun `corrupt restore marker remains pending when its key exists`() {
-        assertEquals(true, ProfileReplacement.hasPendingRestore(true, false))
-        assertEquals(true, ProfileReplacement.hasPendingRestore(true, true))
-        assertEquals(false, ProfileReplacement.hasPendingRestore(false, false))
+        assertEquals(true, ProfileReplacement.hasPendingRestore(true))
+        assertEquals(false, ProfileReplacement.hasPendingRestore(false))
     }
 
     @Test
