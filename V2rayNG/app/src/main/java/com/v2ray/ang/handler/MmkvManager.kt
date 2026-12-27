@@ -137,6 +137,13 @@ object MmkvManager {
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock null
             }
+            // During an interrupted restore, the other slot may be the reverse snapshot
+            // of the pre-restore state. Never present it as the current Last-Good snapshot.
+            if (mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId)) ||
+                mainStorage.decodeBool(snapshotRestoreAppliedKey(normalizedId), false)
+            ) {
+                return@withProfileIndexLock null
+            }
             val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                 ?: return@withProfileIndexLock null
             SubscriptionSnapshotPreview(
@@ -159,8 +166,16 @@ object MmkvManager {
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
+            val hasPendingRestoreMarker = mainStorage.containsKey(restoreMarkerKey)
             var pendingRestore = mainStorage.decodeString(restoreMarkerKey)
             val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
+
+            // containsKey is authoritative: a present but unreadable/wrong-typed marker is
+            // still an unfinished transaction and must never fall through to loadLatest().
+            if (!restoreAlreadyApplied && hasPendingRestoreMarker && pendingRestore.isNullOrBlank()) {
+                Log.e(TAG, "Restore marker exists but cannot be decoded; preserving recovery state and aborting")
+                return@withProfileIndexLock false
+            }
 
             // The applied marker is written only after every profile, index, selection and
             // cleanup mutation has completed. If it survives a process death, only marker
@@ -180,7 +195,7 @@ object MmkvManager {
                 } else null
             }
             if (ProfileReplacement.shouldAbortRestoreWhenPinnedSnapshotMissing(
-                    hasPendingRestoreMarker = pendingRestore != null,
+                    hasPendingRestoreMarker = hasPendingRestoreMarker,
                     pinnedSnapshotAvailable = snapshot != null,
                 )
             ) {
@@ -751,6 +766,14 @@ object MmkvManager {
             val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
             if (protectSubscriptionShrink && !subStorage.containsKey(normalizedSubscriptionId)) {
                 Log.w(TAG, "Rejected remote update because the subscription was removed before commit")
+                return@withProfileIndexLock false
+            }
+            // Any pending restore marker means the profile/index set may be between phases.
+            // Block remote refreshes, appends and manual imports alike until recovery finishes.
+            if (mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId)) ||
+                mainStorage.decodeBool(snapshotRestoreAppliedKey(normalizedSubscriptionId), false)
+            ) {
+                Log.e(TAG, "Rejected profile mutation while snapshot recovery is unresolved")
                 return@withProfileIndexLock false
             }
             val replacedServers = if (append) {
@@ -1351,33 +1374,55 @@ object MmkvManager {
         val key = guid.ifBlank { Utils.getUuid() }
         withProfileIndexLock {
             val existedBefore = subStorage.containsKey(key)
+            // Read and validate every prerequisite before overwriting an existing record.
+            // If an existing record is present but unreadable, fail closed rather than replace it.
+            val previousJson = if (existedBefore) {
+                subStorage.decodeString(key)
+                    ?: throw ProfileStorageException("Cannot update subscription because its existing record is unreadable")
+            } else {
+                null
+            }
+            val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
+            val subsList = if (indexExists) {
+                ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = true,
+                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                )?.toMutableList()
+                    ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
+            } else {
+                subStorage.allKeys()?.toMutableList()
+                    ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
+            }
+
+            val updatedSubsList = if (key in subsList) subsList else (subsList + key)
+            val mustPublishIndex = !indexExists || key !in subsList
             try {
                 requireStorageWrite(
                     subStorage.encode(key, JsonUtil.toJson(subItem)),
                     "Failed to save subscription record",
                 )
-                val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
-                val subsList = if (indexExists) {
-                    ProfileReplacement.decodeExistingServerIndex(
-                        indexExists = true,
-                        rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-                    )?.toMutableList()
-                        ?: throw ProfileStorageException("Cannot add subscription because SUB_IDS is unreadable")
-                } else {
-                    subStorage.allKeys()?.toMutableList()
-                        ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
-                }
-                if (!indexExists || !subsList.contains(key)) {
-                    if (!subsList.contains(key)) subsList.add(key)
+                if (mustPublishIndex) {
                     requireStorageWrite(
-                        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
+                        mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(updatedSubsList)),
                         "Failed to publish subscription index",
                     )
                 }
             } catch (error: Throwable) {
-                // A failed index read or publication must not leave a newly-created, unreachable
-                // subscription record behind. Existing records are preserved unchanged.
-                if (!existedBefore) subStorage.remove(key)
+                // Restore the exact previous bytes for an existing record. For a new record,
+                // remove the unpublished entry. A rollback failure is surfaced, never hidden.
+                runCatching {
+                    if (previousJson != null) {
+                        requireStorageWrite(
+                            subStorage.encode(key, previousJson),
+                            "Failed to restore previous subscription record",
+                        )
+                    } else {
+                        subStorage.remove(key)
+                    }
+                }.onFailure { rollbackError ->
+                    error.addSuppressed(rollbackError)
+                    Log.e(TAG, "Failed to roll back subscription record after save failure", rollbackError)
+                }
                 throw error
             }
         }
