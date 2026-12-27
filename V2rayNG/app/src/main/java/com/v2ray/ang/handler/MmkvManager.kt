@@ -202,14 +202,7 @@ object MmkvManager {
                         }
                     }
                 }
-            // A pre-mutation marker is not proof that deletion committed. Keep a still-present
-            // subscription intact after a failed user deletion; a later explicit retry can resume it.
-            deletionIds.filter { id ->
-                ProfileReplacement.shouldResumeSubscriptionDeletion(
-                    cleanupMarkerExists = true,
-                    subscriptionRecordExists = subStorage.containsKey(id),
-                )
-            } to restoreOnlyIds
+            deletionIds to restoreOnlyIds
         }
 
         var cleaned = 0
@@ -218,7 +211,52 @@ object MmkvManager {
         // cleanup from whichever durable phase was reached before process death.
         pending.first.forEach { subscriptionId ->
             try {
-                removeSubscription(subscriptionId)
+                val recordStillExists = withProfileIndexLock { subStorage.containsKey(subscriptionId) }
+                if (recordStillExists) {
+                    // The marker is written before the first index mutation. If the record
+                    // remains, the deletion did not reach its commit point: restore the original
+                    // indexes from the journal instead of silently deleting the subscription.
+                    withProfileIndexLock {
+                        val markerKey = snapshotCleanupMarkerKey(subscriptionId)
+                        val markerJson = mainStorage.decodeString(markerKey)
+                            ?: throw ProfileStorageException("Cannot roll back deletion with an unreadable cleanup journal")
+                        val originalServers = ProfileReplacement.decodeExistingServerIndex(true, markerJson)
+                            ?: throw ProfileStorageException("Cannot decode original server GUIDs from cleanup journal")
+                        val indexExists = mainStorage.containsKey(KEY_SUB_IDS)
+                        val subscriptionIds = if (indexExists) {
+                            ProfileReplacement.decodeExistingServerIndex(true, mainStorage.decodeString(KEY_SUB_IDS))
+                                ?: throw ProfileStorageException("Cannot restore unreadable subscription index")
+                        } else {
+                            subStorage.allKeys()?.toList()
+                                ?: throw ProfileStorageException("Cannot rebuild missing subscription index")
+                        }
+                        val restoredIds = if (subscriptionId in subscriptionIds) subscriptionIds
+                            else subscriptionIds + subscriptionId
+                        requireStorageWrite(
+                            persistServerList(originalServers, subscriptionId),
+                            "Failed to restore subscription server index after interrupted deletion",
+                        )
+                        requireStorageWrite(
+                            mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(restoredIds)),
+                            "Failed to restore subscription ID after interrupted deletion",
+                        )
+                        val verifiedServers = ProfileReplacement.decodeExistingServerIndex(
+                            true, mainStorage.decodeString(serverListKey(subscriptionId)),
+                        )
+                        val verifiedIds = ProfileReplacement.decodeExistingServerIndex(
+                            true, mainStorage.decodeString(KEY_SUB_IDS),
+                        )
+                        if (verifiedServers != originalServers || verifiedIds != restoredIds ||
+                            !subStorage.containsKey(subscriptionId)
+                        ) {
+                            throw ProfileStorageException("Interrupted subscription deletion rollback verification failed")
+                        }
+                        mainStorage.remove(markerKey)
+                    }
+                } else {
+                    ProfileReplacement.shouldResumeSubscriptionDeletion(true, false)
+                    removeSubscription(subscriptionId)
+                }
                 cleaned++
             } catch (error: Throwable) {
                 Log.w(TAG, "Interrupted subscription deletion remains pending for $subscriptionId", error)
