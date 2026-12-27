@@ -242,7 +242,8 @@ Subscription order writes merge the requested UI order with still-live IDs from 
 index and storage, so a stale screen cannot hide a subscription created by another process.
 A corrupt global `SUB_IDS` index no longer prevents independent deletion journals from being
 retried. The legacy boolean cleanup-marker fallback is accepted only when the stored value
-decodes as boolean true; other unreadable values fail closed.
+decodes as boolean true; other unreadable values fail closed. The immediate rollback path for a
+failed subscription-index publication also verifies the restored server-index read-back.
 
 These changes still require real-device instrumentation for MMKV MULTI_PROCESS, process-kill
 boundaries, Keystore behavior, and cross-process import/restore races. CI unit/build success
