@@ -332,7 +332,7 @@ object MmkvManager {
         val markerKey = snapshotRestoreMarkerKey(normalizedId)
         if (!mainStorage.containsKey(markerKey)) return@withProfileIndexLock false
 
-        if (mainStorage.decodeBool(snapshotRestoreAppliedKey(normalizedId), false)) {
+        if (mainStorage.containsKey(snapshotRestoreAppliedKey(normalizedId))) {
             // The user explicitly chose to discard recovery data. Even after an applied
             // restore, remove the reverse snapshot before releasing markers so the UI promise
             // ("delete both encrypted copies") remains true.
@@ -405,7 +405,8 @@ object MmkvManager {
                 return@withProfileIndexLock false
             }
             var pendingRestore = decodedMarker
-            val restoreAlreadyApplied = mainStorage.decodeBool(appliedKey, false)
+            // Presence is the durable commit signal: this key is written only after the restore fully applies.
+            val restoreAlreadyApplied = mainStorage.containsKey(appliedKey)
 
             // The applied marker is written only after every profile, index, selection and
             // cleanup mutation has completed. If it survives a process death, only marker
@@ -492,7 +493,7 @@ object MmkvManager {
 
             // A second marker records completion of the reverse snapshot. If the process dies
             // during capture, the next attempt retries it while the target slot remains pinned.
-            if (mainStorage.decodeBool(backupReadyKey, false).not()) {
+            if (!mainStorage.containsKey(backupReadyKey)) {
                 if (currentServers.isNotEmpty() && !saveSubscriptionSnapshot(normalizedId, currentServers)) {
                     Log.w(TAG, "Current state could not be secured; aborting snapshot restore")
                     return@withProfileIndexLock false
@@ -2072,12 +2073,24 @@ object MmkvManager {
             // Never let that stale list republish an ID removed by another process.
             val storedIds = subStorage.allKeys()?.toSet()
                 ?: throw ProfileStorageException("Cannot save subscription order because storage keys are unreadable")
-            val existingIds = SubscriptionIndexCodec.filterExisting(
+            val requestedOrder = SubscriptionIndexCodec.filterExisting(
                 subsList.map(::getSubscriptionId),
                 storedIds,
             )
+            val currentOrder = if (mainStorage.containsKey(KEY_SUB_IDS)) {
+                ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = true,
+                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                ) ?: throw ProfileStorageException("Cannot preserve subscription order because the current index is unreadable")
+            } else {
+                emptyList()
+            }
+            // A stale UI order may omit a subscription created by another process after
+            // the screen loaded. Preserve those live IDs after the requested ordering.
+            val mergedOrder = (requestedOrder + currentOrder + storedIds.sorted()).distinct()
+                .filter { it in storedIds }
             requireStorageWrite(
-                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(existingIds)),
+                mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(mergedOrder)),
                 "Failed to save subscription index",
             )
         }
