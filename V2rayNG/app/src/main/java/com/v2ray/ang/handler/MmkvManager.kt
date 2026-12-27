@@ -55,6 +55,7 @@ object MmkvManager {
     private const val KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX = "BUNKER_SNAPSHOT_CLEANUP_"
     private const val KEY_REMOVE_ALL_PENDING = "BUNKER_REMOVE_ALL_PENDING"
     private const val KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX = "BUNKER_REMOVE_ALL_INDEX_"
+    private const val KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST = "BUNKER_REMOVE_ALL_INDEX_BACKUP_MANIFEST"
     private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
@@ -1366,8 +1367,13 @@ object MmkvManager {
             val backupKeys = mainStorage.allKeys()
                 ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
                 ?: throw ProfileStorageException("Cannot enumerate remove-all index journal")
-            if (backupKeys.isEmpty()) {
-                throw ProfileStorageException("PREPARED remove-all journal has no index backup; recovery is blocked")
+            val manifestRaw = mainStorage.decodeString(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
+                ?: throw ProfileStorageException("PREPARED remove-all journal has no readable backup manifest")
+            val expectedBackupIds = ProfileReplacement.decodeExistingServerIndex(true, manifestRaw)
+                ?: throw ProfileStorageException("PREPARED remove-all backup manifest is corrupt")
+            val actualBackupIds = backupKeys.map { it.removePrefix(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }.toSet()
+            if (expectedBackupIds.isEmpty() || actualBackupIds != expectedBackupIds.toSet()) {
+                throw ProfileStorageException("PREPARED remove-all index backups are incomplete; recovery is blocked")
             }
             backupKeys.forEach { backupKey ->
                 val subscriptionId = backupKey.removePrefix(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX)
@@ -1395,6 +1401,7 @@ object MmkvManager {
                 }
             }
             backupKeys.forEach(mainStorage::remove)
+            mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
             mainStorage.remove(KEY_REMOVE_ALL_PENDING)
             if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
                 throw ProfileStorageException("Could not clear recovered PREPARED remove-all journal")
@@ -1455,6 +1462,7 @@ object MmkvManager {
                 ?.filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
                 ?: throw ProfileStorageException("Cannot enumerate stale remove-all index backups")
             staleBackupKeys.forEach(mainStorage::remove)
+            mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
             originalIndexes.forEach { (subscriptionId, original) ->
                 requireStorageWrite(
                     mainStorage.encode(
@@ -1464,6 +1472,13 @@ object MmkvManager {
                     "Failed to persist remove-all index backup for $subscriptionId",
                 )
             }
+            requireStorageWrite(
+                mainStorage.encode(
+                    KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST,
+                    JsonUtil.toJson(subscriptionIds),
+                ),
+                "Failed to persist remove-all backup manifest",
+            )
             requireStorageWrite(
                 mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
                 "Failed to mark remove-all operation as pending",
@@ -1509,6 +1524,7 @@ object MmkvManager {
                 mainStorage.allKeys().orEmpty()
                     .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
                     .forEach(mainStorage::remove)
+                mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
                 mainStorage.remove(KEY_REMOVE_ALL_PENDING)
             } else Log.e(TAG, "Remove-all rollback incomplete; automatic deletion is disabled")
             throw error
@@ -1568,6 +1584,7 @@ object MmkvManager {
         mainStorage.allKeys().orEmpty()
             .filter { it.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) }
             .forEach(mainStorage::remove)
+        mainStorage.remove(KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST)
         mainStorage.remove(KEY_REMOVE_ALL_PENDING)
         if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
             throw ProfileStorageException("Could not clear completed remove-all journal")
