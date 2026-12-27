@@ -763,6 +763,10 @@ object MmkvManager {
     }
 
     private fun persistServerList(serverList: List<String>, subscriptionId: String): Boolean {
+        if (!ProfileReplacement.isValidServerIndex(serverList)) {
+            Log.e(TAG, "Rejected invalid server index for subscription ${getSubscriptionId(subscriptionId)}")
+            return false
+        }
         return mainStorage.encode(serverListKey(subscriptionId), JsonUtil.toJson(serverList))
     }
 
