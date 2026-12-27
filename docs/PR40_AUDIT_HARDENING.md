@@ -265,7 +265,8 @@ publishing/removing indexes. A missing index is treated as a new empty bucket; a
 blank, malformed, wrong-typed, duplicate, or otherwise invalid index rejects the mutation.
 The permissive `decodeServerList()` remains only for display/compatibility reads. The strict
 path is applied to single-profile insertion, manual and remote batch imports (append and
-replace), and single/bulk/subscription-wide removals. The orphan cleaner already aborts its
+replace), the public server-index writer used by list/reorder flows, and
+single/bulk/subscription-wide removals. The orphan cleaner already aborts its
 classification if any existing index is unreadable, preserving payloads. A malformed
 `SUB_SERVERS_` key with an empty subscription suffix is also treated as unknown ownership:
 profile deletion and ownership-sensitive metadata updates fail closed, and strict migration
