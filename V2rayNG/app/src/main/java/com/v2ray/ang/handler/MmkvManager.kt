@@ -1741,7 +1741,10 @@ object MmkvManager {
                     subStorage.allKeys()?.toMutableList()
                         ?: throw ProfileStorageException("Cannot initialize subscription index because storage keys are unreadable")
                 }
-                val indexNeedsUpdate = !indexExists || key !in subsList
+                val indexNeedsUpdate = ProfileReplacement.shouldPublishSubscriptionIndex(
+                    indexExists = indexExists,
+                    subscriptionAlreadyListed = key in subsList,
+                )
                 if (key !in subsList) subsList.add(key)
                 requireStorageWrite(
                     subStorage.encode(key, JsonUtil.toJson(subItem)),
