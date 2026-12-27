@@ -1135,7 +1135,10 @@ object MmkvManager {
         // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
         subscriptionSnapshotStorage.clearAll()
         mainStorage.allKeys().orEmpty()
-            .filter { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+            .filter {
+                it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                    it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX)
+            }
             .forEach(mainStorage::remove)
         subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
         count
@@ -1313,13 +1316,18 @@ object MmkvManager {
                 "Failed to clear removed subscription server index",
             )
             if (!mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(updatedSubsList))) {
-                // Best-effort rollback of the first index write; never delete payloads here.
-                runCatching {
+                // Do not continue into destructive cleanup unless the first index mutation
+                // has been rolled back. Preserve payloads and the snapshot on any failure.
+                val rollback = runCatching {
                     requireStorageWrite(
                         persistServerList(serverList, normalizedId),
                         "Failed to restore subscription server index",
                     )
-                }.onFailure { Log.e(TAG, "Failed to roll back subscription index after removal error", it) }
+                }
+                if (rollback.isFailure) {
+                    Log.e(TAG, "Subscription index rollback failed; payload cleanup was skipped", rollback.exceptionOrNull())
+                    throw ProfileStorageException("Subscription removal failed and its server index rollback also failed")
+                }
                 throw ProfileStorageException("Failed to remove subscription index entry")
             }
 
@@ -1358,12 +1366,18 @@ object MmkvManager {
             // would retain every payload as an orphan.
             mainStorage.remove(serverIndexKey)
 
-            // Delete the encrypted backup only after the subscription removal has committed.
-            runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
-                .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+            // Keep recovery markers until encrypted snapshot deletion has succeeded. If
+            // deletion fails, the stale marker remains discoverable for a later cleanup pass
+            // instead of silently orphaning an encrypted blob with no recovery metadata.
+            try {
+                subscriptionSnapshotRepository.delete(normalizedId)
+            } catch (error: Throwable) {
+                Log.e(TAG, "Subscription was removed but its encrypted snapshot cleanup failed; recovery markers retained", error)
+                throw ProfileStorageException("Subscription removed, but encrypted snapshot cleanup must be retried")
+            }
             mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
             mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
         }
     }
 
