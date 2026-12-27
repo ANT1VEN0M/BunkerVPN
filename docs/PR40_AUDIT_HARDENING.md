@@ -160,3 +160,49 @@ Remove-all recovery is fail-closed: if the bulk clear cannot be resumed, startup
 ### Verify snapshot deletion before clearing markers
 
 MMKV `remove()` does not return a success value. Snapshot repository deletion now checks that neither encrypted slot remains readable/present after both removals. If either slot remains or storage cannot be read, deletion throws and the caller retains its durable cleanup/restore markers for a later retry. This closes the gap where a silent storage failure could previously be mistaken for successful cleanup.
+
+
+
+### PR #45 independent audit remediation (follow-up)
+
+The read-only audit found that a cleanup marker written before index mutation could be
+mistaken for a committed deletion after a failed operation. Startup cleanup now resumes a
+subscription deletion only when the cleanup marker exists **and the subscription record is
+already absent**. If the record remains, startup preserves it; an explicit retry can continue
+the deletion. The subscription record removal is read back and verified. If encrypted snapshot
+deletion fails after the subscription has been removed, the durable cleanup marker is retained,
+but the caller is allowed to finish updater cancellation and default-subscription repair.
+
+Global remove-all now uses two journal phases:
+
+- `PREPARED` is written before index mutation. A failed operation attempts to restore every
+  changed index and verifies the restored values. If rollback succeeds, the marker is removed.
+  A remaining `PREPARED` or unreadable marker blocks automatic destructive retry.
+- `COMMITTED` is written only after every subscription server index is cleared. Startup may
+  resume the destructive clear only for this exact committed state. Preview and restore are
+  blocked while any remove-all marker exists.
+
+The global clear verifies the encrypted snapshot store immediately after clearing it and before
+removing restore markers, removes the legacy `ANG_CONFIGS` index, and clears even a dangling
+selected-server value. Legacy Hysteria2, proxy-chain, and server-list migrations are deferred
+while remove-all recovery is unresolved.
+
+Additional restore mutation guards now cover selected-server changes, per-subscription server
+index publication, server test-delay metadata, raw profile updates, legacy index migration,
+and orphan-profile cleanup. Ownership checks consider both the profile payload's subscription
+ID and every indexed subscription that references the GUID; unreadable ownership indexes fail
+closed. Restore-only orphan cleanup now verifies that the subscription ID is absent from
+`SUB_IDS` and that no non-empty per-subscription index still references it.
+
+`encodeSubscription` now validates against the already-decoded index list rather than
+re-reading a potentially corrupt index, and verifies rollback of an existing record or removal
+of a newly-created record. A failed rollback is attached as a suppressed exception and logged.
+
+Applied-state recovery discard now deletes both encrypted snapshot slots before clearing its
+markers, matching the confirmation text shown to the user.
+
+Pure JVM tests cover the startup decision rules for uncommitted subscription deletion and
+the `PREPARED` versus `COMMITTED` remove-all journal. These are policy tests, not MMKV
+integration tests. Real MMKV multi-process contention, Keystore concurrency, and process-kill
+testing at each transaction boundary remain outstanding; a green build must not be interpreted
+as proof of those behaviors.
