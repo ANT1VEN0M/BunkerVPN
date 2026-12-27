@@ -123,6 +123,19 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `strict index decoding distinguishes missing empty and corrupt indexes`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, null))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, ""))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "{broken"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[1,2]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[\\"one\\",\\"one\\"]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[\\"one\\",\\"\\"]"))
+        assertEquals(listOf("one", "two"), ProfileReplacement.decodeExistingServerIndex(true, "[\\"one\\",\\"two\\"]"))
+    }
+
+    @Test
     fun `publishes a subscription index when the id was not previously listed`() {
         assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(false, true))
         assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(true, false))
