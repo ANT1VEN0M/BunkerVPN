@@ -42,6 +42,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     val subsFlow: StateFlow<List<SubscriptionCache>> = _subsFlow.asStateFlow()
     private val _lastGoodSnapshots = MutableStateFlow<Map<String, LastGoodSnapshotInfo>>(emptyMap())
     val lastGoodSnapshots: StateFlow<Map<String, LastGoodSnapshotInfo>> = _lastGoodSnapshots.asStateFlow()
+    private val _pendingSnapshotRecoveries = MutableStateFlow<Set<String>>(emptySet())
+    val pendingSnapshotRecoveries: StateFlow<Set<String>> = _pendingSnapshotRecoveries.asStateFlow()
     private var snapshotPreviewJob: Job? = null
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
@@ -64,7 +66,23 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                     }
                 }
             }
+            val pending = subscriptionIds.filterTo(linkedSetOf(), MmkvManager::hasPendingSnapshotRestore)
             _lastGoodSnapshots.value = previews
+            _pendingSnapshotRecoveries.value = pending
+        }
+    }
+
+    fun discardPendingSnapshotRestore(subscriptionId: String) {
+        launchLoading {
+            val discarded = withContext(Dispatchers.IO) {
+                MmkvManager.discardPendingSnapshotRestore(subscriptionId)
+            }
+            if (discarded) {
+                toastSuccess(R.string.toast_snapshot_recovery_discarded)
+                reload()
+            } else {
+                toastError(R.string.toast_snapshot_recovery_discard_failed)
+            }
         }
     }
 
