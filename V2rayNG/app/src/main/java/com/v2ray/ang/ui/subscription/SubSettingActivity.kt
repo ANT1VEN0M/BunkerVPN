@@ -88,6 +88,7 @@ class SubSettingActivity : BaseComponentActivity() {
             },
             onRemoveSub = { subId -> removeSub(subId) },
             onRestoreSnapshot = viewModel::restoreLastGoodSnapshot,
+            onDiscardSnapshotRecovery = viewModel::discardPendingSnapshotRestore,
             onShareQRCode = viewModel::shareQRCode,
             onShareClipboard = { url ->
                 Utils.setClipboard(this, url)
@@ -116,15 +117,18 @@ fun SubSettingScreen(
     onEditSub: (String) -> Unit,
     onRemoveSub: (String) -> Unit,
     onRestoreSnapshot: (String) -> Unit,
+    onDiscardSnapshotRecovery: (String) -> Unit,
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
     val context = LocalContext.current
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
+    val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
+    var discardRecoveryTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -231,6 +235,19 @@ fun SubSettingScreen(
                                             )
                                         }
                                     }
+                                    if (subCache.guid in pendingSnapshotRecoveries) {
+                                        IconButton(onClick = {
+                                            discardRecoveryTarget = SubscriptionDeleteTarget(
+                                                subCache.guid,
+                                                subCache.subscription.remarks,
+                                            )
+                                        }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete_24dp),
+                                                contentDescription = stringResource(R.string.acc_discard_snapshot_recovery)
+                                            )
+                                        }
+                                    }
                                     IconButton(onClick = { onEditSub(subCache.guid) }) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_edit_24dp),
@@ -303,6 +320,33 @@ fun SubSettingScreen(
                 onRemoveSub(target.guid)
             },
             onDismiss = { removeTarget = null }
+        )
+    }
+
+    discardRecoveryTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { discardRecoveryTarget = null },
+            title = { Text(stringResource(R.string.title_discard_snapshot_recovery)) },
+            text = {
+                Column {
+                    Text(target.name)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(stringResource(R.string.confirm_discard_snapshot_recovery))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    discardRecoveryTarget = null
+                    onDiscardSnapshotRecovery(target.guid)
+                }) {
+                    Text(stringResource(R.string.action_discard_recovery))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardRecoveryTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 
