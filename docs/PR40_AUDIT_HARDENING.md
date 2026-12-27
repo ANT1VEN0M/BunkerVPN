@@ -147,3 +147,8 @@ Startup now resumes deletion intents recorded by the dedicated cleanup marker in
 ### Resumable remove-all operation
 
 `removeAllServer()` now writes a durable `BUNKER_REMOVE_ALL_PENDING` intent before the first index mutation. Startup checks the marker before per-subscription cleanup and retries the same bulk clear. The marker is removed only after the profile, affiliation, raw-config and encrypted snapshot stores are verified empty and subscription indexes/cleanup markers are cleared. If an index write or store clear is interrupted, the marker remains for the next startup attempt. This is intentionally idempotent: the operation clears server profiles, not subscription definitions.
+
+
+### Guard all profile mutations during interrupted restore
+
+The pending-restore guard now also protects single-profile additions, server removals, bulk profile removals, raw-config updates, and startup profile migrations. These operations previously bypassed the batch replacement guard and could mutate data while a restore transaction was pinned. Migration updates are deferred rather than treated as completed; subscription deletion remains an explicit separate user intent.
