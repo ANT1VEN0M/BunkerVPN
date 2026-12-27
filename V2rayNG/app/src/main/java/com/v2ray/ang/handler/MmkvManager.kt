@@ -993,15 +993,20 @@ object MmkvManager {
 
         return withProfileIndexLock {
             val normalizedSubscriptionId = getSubscriptionId(subscriptionId)
-            // Any pending restore marker means the profile/index state may be between
-            // transaction phases. Block every replacement path, including manual imports
-            // that intentionally bypass the remote shrink guard.
+            // Every profile write path shares the same global recovery barrier. This
+            // includes default-bucket imports and manual append imports, not only remote
+            // subscription replacements. A restore/remove-all transaction may have payloads
+            // and indexes temporarily out of sync across any bucket.
+            if (hasPendingSnapshotRestoreLocked(normalizedSubscriptionId)) {
+                Log.e(TAG, "Rejected profile write while snapshot/remove-all recovery is pending")
+                return@withProfileIndexLock false
+            }
+            // Never recreate an orphan bucket for a subscription that has already been
+            // deleted. The default bucket is intentionally not backed by a subscription row.
             if (normalizedSubscriptionId != DEFAULT_SUBSCRIPTION_ID &&
-                ProfileReplacement.shouldBlockProfileReplacement(
-                    mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedSubscriptionId)),
-                )
+                !subStorage.containsKey(normalizedSubscriptionId)
             ) {
-                Log.e(TAG, "Rejected profile replacement while snapshot recovery is pending")
+                Log.w(TAG, "Rejected profile write because destination subscription no longer exists")
                 return@withProfileIndexLock false
             }
             if (protectSubscriptionShrink && !subStorage.containsKey(normalizedSubscriptionId)) {
@@ -1672,8 +1677,8 @@ object MmkvManager {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subid)
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
-            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
-                throw ProfileStorageException("Cannot remove a subscription while remove-all recovery is pending")
+            if (hasPendingSnapshotRestoreLocked(normalizedId)) {
+                throw ProfileStorageException("Cannot remove a subscription while profile recovery is pending")
             }
 
             val serverIndexKey = serverListKey(normalizedId)
