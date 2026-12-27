@@ -1391,6 +1391,14 @@ object MmkvManager {
             ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
+            // Publish the durable cleanup marker BEFORE the first index mutation. A process
+            // death at any later point is therefore discoverable by startup cleanup. If the
+            // index update rolls back and the subscription record remains, cleanup safely skips it.
+            requireStorageWrite(
+                mainStorage.encode(snapshotCleanupMarkerKey(normalizedId), true),
+                "Failed to mark subscription snapshot for cleanup",
+            )
+
             // Commit indexes before deleting payloads. If either write fails, profile data and
             // the encrypted snapshot remain available for recovery.
             requireStorageWrite(
@@ -1414,13 +1422,6 @@ object MmkvManager {
             }
 
             encodeSettings("user_deleted_sub_$normalizedId", true)
-            // Publish a durable cleanup marker before deleting the subscription record.
-            // If the process dies after this point, startup can still find and remove its
-            // encrypted snapshot even when no restore transaction was pending.
-            requireStorageWrite(
-                mainStorage.encode(snapshotCleanupMarkerKey(normalizedId), true),
-                "Failed to mark subscription snapshot for cleanup",
-            )
             subStorage.remove(normalizedId)
             val selectedServer = getSelectServer()
             val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
