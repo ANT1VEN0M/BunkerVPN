@@ -123,6 +123,14 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `server index writes reject blank and duplicate GUIDs`() {
+        assertEquals(true, ProfileReplacement.isValidServerIndex(emptyList()))
+        assertEquals(true, ProfileReplacement.isValidServerIndex(listOf("one", "two")))
+        assertEquals(false, ProfileReplacement.isValidServerIndex(listOf("one", "")))
+        assertEquals(false, ProfileReplacement.isValidServerIndex(listOf("one", "one")))
+    }
+
+    @Test
     fun `detects malformed server index keys with an empty subscription id`() {
         assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_sub1"), "SUB_SERVERS_"))
         assertEquals(true, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_", "SUB_SERVERS_sub1"), "SUB_SERVERS_"))
