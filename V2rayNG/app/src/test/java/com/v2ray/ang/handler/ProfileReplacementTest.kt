@@ -116,6 +116,21 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `does not resume a failed subscription deletion while its record remains`() {
+        assertEquals(false, ProfileReplacement.shouldResumeSubscriptionDeletion(true, true))
+        assertEquals(true, ProfileReplacement.shouldResumeSubscriptionDeletion(true, false))
+        assertEquals(false, ProfileReplacement.shouldResumeSubscriptionDeletion(false, false))
+    }
+
+    @Test
+    fun `only resumes a committed remove-all journal automatically`() {
+        assertEquals(true, ProfileReplacement.shouldResumeRemoveAll(true, "COMMITTED"))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(true, "PREPARED"))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(true, null))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(false, "COMMITTED"))
+    }
+
+    @Test
     fun `blocks every profile replacement while restore is pending`() {
         assertEquals(true, ProfileReplacement.shouldBlockProfileReplacement(true))
         assertEquals(false, ProfileReplacement.shouldBlockProfileReplacement(false))
