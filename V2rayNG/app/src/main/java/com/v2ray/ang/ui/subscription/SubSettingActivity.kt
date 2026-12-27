@@ -187,7 +187,7 @@ fun SubSettingScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(orphanId, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        text = "Recovery marker has no subscription entry",
+                                        text = stringResource(R.string.orphan_snapshot_recovery_description),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
