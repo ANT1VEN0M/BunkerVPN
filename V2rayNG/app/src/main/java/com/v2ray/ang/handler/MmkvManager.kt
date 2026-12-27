@@ -134,7 +134,7 @@ object MmkvManager {
     }
 
     fun hasPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
-        hasPendingSnapshotRestoreLocked(subscriptionId)
+        hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
     }
 
     fun hasPendingRemoveAll(): Boolean = withProfileIndexLock {
@@ -303,6 +303,7 @@ object MmkvManager {
     fun discardPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
         val normalizedId = getSubscriptionId(subscriptionId)
         if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) return@withProfileIndexLock false
+        if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return@withProfileIndexLock false
         val markerKey = snapshotRestoreMarkerKey(normalizedId)
         if (!mainStorage.containsKey(markerKey)) return@withProfileIndexLock false
 
@@ -774,7 +775,9 @@ object MmkvManager {
      */
     fun setSelectServer(guid: String) {
         withProfileIndexLock {
-            if (subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)) {
+            if (hasPendingSnapshotRestoreLocked(DEFAULT_SUBSCRIPTION_ID) ||
+                subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)
+            ) {
                 throw ProfileStorageException("Cannot change selected profile while snapshot recovery is pending")
             }
             requireStorageWrite(mainStorage.encode(KEY_SELECTED_SERVER, guid), "Failed to save selected profile")
@@ -1270,7 +1273,9 @@ object MmkvManager {
     fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
         if (guid.isBlank()) return
         withProfileIndexLock {
-            if (subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)) {
+            if (hasPendingSnapshotRestoreLocked(DEFAULT_SUBSCRIPTION_ID) ||
+                subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)
+            ) {
                 throw ProfileStorageException("Cannot update test results while snapshot recovery is pending")
             }
             val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
@@ -1521,7 +1526,7 @@ object MmkvManager {
         try {
             val markerKeys = mainStorage.allKeys()
                 ?: throw ProfileStorageException("Cannot inspect restore markers before orphan cleanup")
-            if (markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+            if (KEY_REMOVE_ALL_PENDING in markerKeys || markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
                     !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }) {
                 Log.w(TAG, "Orphan profile cleanup is blocked while snapshot recovery is pending")
                 return@synchronized null
@@ -1590,6 +1595,12 @@ object MmkvManager {
 
     /** Must be called while holding the profile-index lock. */
     private fun hasPendingSnapshotRestoreLocked(subscriptionId: String): Boolean {
+        return mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) ||
+            hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
+    }
+
+    /** Marker-only query used by the recovery UI; global clear is not a per-subscription restore. */
+    private fun hasPendingSnapshotRestoreMarkerLocked(subscriptionId: String): Boolean {
         val normalizedId = getSubscriptionId(subscriptionId)
         return normalizedId != DEFAULT_SUBSCRIPTION_ID &&
             mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
@@ -1650,6 +1661,9 @@ object MmkvManager {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subid)
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+                throw ProfileStorageException("Cannot remove a subscription while remove-all recovery is pending")
+            }
 
             val serverIndexKey = serverListKey(normalizedId)
             val cleanupMarkerKey = snapshotCleanupMarkerKey(normalizedId)
