@@ -145,13 +145,20 @@ object MmkvManager {
         // A process may die after the indexes are cleared but before the global payload stores
         // are wiped. Resume the explicit remove-all operation before processing per-subscription
         // snapshot markers; key presence is fail-closed even if its value is unreadable.
-        if (withProfileIndexLock { mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) }) {
+        val removeAllState = withProfileIndexLock {
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) else null
+        }
+        if (removeAllState == "COMMITTED") {
             try {
                 removeAllServer()
             } catch (error: Throwable) {
-                Log.w(TAG, "Interrupted remove-all operation remains pending; per-subscription cleanup is deferred", error)
+                Log.w(TAG, "Committed remove-all remains pending; cleanup is deferred", error)
                 return 0
             }
+        } else if (removeAllState != null) {
+            // PREPARED, ABORTED, and unreadable markers are barriers, never delete authorization.
+            Log.w(TAG, "Uncommitted remove-all marker found; automatic destructive retry is blocked")
+            return 0
         }
         // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
         // dedicated cleanup marker is a durable deletion intent and must resume removeSubscription.
@@ -172,7 +179,9 @@ object MmkvManager {
                 .filter { it.isNotBlank() && it !in deletionIds }
                 .distinct()
                 .filter { !subStorage.containsKey(it) }
-            deletionIds to restoreOnlyIds
+            // A pre-mutation marker is not proof that deletion committed. Keep a still-present
+            // subscription intact after a failed user deletion; a later explicit retry can resume it.
+            deletionIds.filterNot { subStorage.containsKey(it) } to restoreOnlyIds
         }
 
         var cleaned = 0
@@ -249,9 +258,9 @@ object MmkvManager {
             }
             // While recovery is pending, the newest slot may be the reverse snapshot
             // of an interrupted restore, not the last-good state intended for preview.
-            if (mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))) {
-                return@withProfileIndexLock null
-            }
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) ||
+                mainStorage.containsKey(snapshotRestoreMarkerKey(normalizedId))
+            ) return@withProfileIndexLock null
             val snapshot = subscriptionSnapshotRepository.loadLatest(normalizedId)
                 ?: return@withProfileIndexLock null
             SubscriptionSnapshotPreview(
@@ -271,6 +280,10 @@ object MmkvManager {
                 return@withProfileIndexLock false
             }
 
+            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+                Log.w(TAG, "Snapshot restore is blocked while remove-all recovery is pending")
+                return@withProfileIndexLock false
+            }
             val restoreMarkerKey = snapshotRestoreMarkerKey(normalizedId)
             val backupReadyKey = snapshotRestoreBackupReadyKey(normalizedId)
             val appliedKey = snapshotRestoreAppliedKey(normalizedId)
@@ -635,6 +648,10 @@ object MmkvManager {
             if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
                 return@withProfileIndexLock false
             }
+            if (hasPendingSnapshotRestoreLocked(normalizedId)) {
+                Log.w(TAG, "Deferred legacy index migration while snapshot recovery is pending")
+                return@withProfileIndexLock false
+            }
 
             val indexKey = serverListKey(normalizedId)
             val indexExists = mainStorage.containsKey(indexKey)
@@ -673,7 +690,10 @@ object MmkvManager {
      */
     fun setSelectServer(guid: String) {
         withProfileIndexLock {
-            mainStorage.encode(KEY_SELECTED_SERVER, guid)
+            if (subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)) {
+                throw ProfileStorageException("Cannot change selected profile while snapshot recovery is pending")
+            }
+            requireStorageWrite(mainStorage.encode(KEY_SELECTED_SERVER, guid), "Failed to save selected profile")
         }
     }
 
@@ -689,6 +709,9 @@ object MmkvManager {
             val normalizedId = getSubscriptionId(subscriptionId)
             if (normalizedId != DEFAULT_SUBSCRIPTION_ID && !subStorage.containsKey(normalizedId)) {
                 throw ProfileStorageException("Cannot publish a server index for a removed subscription")
+            }
+            if (hasPendingSnapshotRestoreLocked(normalizedId)) {
+                throw ProfileStorageException("Cannot publish a server index while snapshot recovery is pending")
             }
             requireStorageWrite(
                 persistServerList(serverList, normalizedId),
@@ -1162,6 +1185,9 @@ object MmkvManager {
     fun encodeServerTestDelayMillis(guid: String, testResult: Long) {
         if (guid.isBlank()) return
         withProfileIndexLock {
+            if (subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)) {
+                throw ProfileStorageException("Cannot update test results while snapshot recovery is pending")
+            }
             val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
             aff.testDelayMillis = testResult
             requireStorageWrite(
@@ -1180,6 +1206,9 @@ object MmkvManager {
         if (keys.isNullOrEmpty()) return
         withProfileIndexLock {
             keys.forEach { key ->
+                if (subscriptionIdsForServerLocked(key).any(::hasPendingSnapshotRestoreLocked)) {
+                    throw ProfileStorageException("Cannot clear test results while snapshot recovery is pending")
+                }
                 decodeServerAffiliationInfo(key)?.let { aff ->
                     aff.testDelayMillis = 0
                     requireStorageWrite(
@@ -1197,6 +1226,14 @@ object MmkvManager {
      * @return The number of server configurations removed.
      */
     fun removeAllServer(): Int = withProfileIndexLock {
+        if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+            val keysBeforeClear = mainStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot inspect pending restores before remove-all")
+            if (keysBeforeClear.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                    !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }) {
+                throw ProfileStorageException("Cannot remove all profiles while snapshot recovery is pending")
+            }
+        }
         ProfileReplacement.decodeExistingServerIndex(
             indexExists = mainStorage.containsKey(KEY_SUB_IDS),
             rawJson = mainStorage.decodeString(KEY_SUB_IDS),
@@ -1231,7 +1268,7 @@ object MmkvManager {
         // Durable intent lets startup finish a bulk clear if the process dies after any index
         // mutation. Keep the marker until all payload stores and indexes are verified empty.
         requireStorageWrite(
-            mainStorage.encode(KEY_REMOVE_ALL_PENDING, true),
+            mainStorage.encode(KEY_REMOVE_ALL_PENDING, "PREPARED"),
             "Failed to mark remove-all operation as pending",
         )
         val clearedIndexes = mutableListOf<String>()
@@ -1244,25 +1281,38 @@ object MmkvManager {
                 clearedIndexes.add(subscriptionId)
             }
         } catch (error: Throwable) {
+            var rollbackSucceeded = true
             clearedIndexes.asReversed().forEach { subscriptionId ->
                 runCatching {
                     requireStorageWrite(
                         persistServerList(originalIndexes.getValue(subscriptionId), subscriptionId),
                         "Failed to roll back server index for subscription $subscriptionId",
                     )
+                    val restored = ProfileReplacement.decodeExistingServerIndex(
+                        indexExists = mainStorage.containsKey(serverListKey(subscriptionId)),
+                        rawJson = mainStorage.decodeString(serverListKey(subscriptionId)),
+                    )
+                    if (restored != originalIndexes.getValue(subscriptionId)) {
+                        throw ProfileStorageException("Server index rollback verification failed for $subscriptionId")
+                    }
                 }.onFailure {
+                    rollbackSucceeded = false
                     Log.e(TAG, "Failed to roll back server index for subscription $subscriptionId", it)
                 }
             }
+            if (rollbackSucceeded) mainStorage.remove(KEY_REMOVE_ALL_PENDING)
+            else Log.e(TAG, "Remove-all rollback incomplete; automatic deletion is disabled")
             throw error
         }
 
+        requireStorageWrite(
+            mainStorage.encode(KEY_REMOVE_ALL_PENDING, "COMMITTED"),
+            "Failed to commit remove-all intent after clearing indexes",
+        )
         val profileIds = profileFullStorage.allKeys().orEmpty()
         val count = profileIds.size
-        val selectedServer = getSelectServer()
-        if (selectedServer != null && selectedServer in profileIds) {
-            mainStorage.remove(KEY_SELECTED_SERVER)
-        }
+        // A global profile clear invalidates even a selection that was already dangling.
+        mainStorage.remove(KEY_SELECTED_SERVER)
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
@@ -1278,6 +1328,9 @@ object MmkvManager {
         // This store contains only encrypted subscription snapshots. Clear it wholesale so
         // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
         subscriptionSnapshotStorage.clearAll()
+        if (subscriptionSnapshotStorage.allKeys()?.isNotEmpty() != false) {
+            throw ProfileStorageException("Could not verify that subscription snapshots were cleared")
+        }
         val cleanupKeys = mainStorage.allKeys()
             ?: throw ProfileStorageException("Could not enumerate cleanup markers after remove-all")
         cleanupKeys
@@ -1288,8 +1341,9 @@ object MmkvManager {
             }
             .forEach(mainStorage::remove)
         subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
-        if (subscriptionSnapshotStorage.allKeys()?.isNotEmpty() != false) {
-            throw ProfileStorageException("Could not verify that subscription snapshots were cleared")
+        mainStorage.remove(KEY_ANG_CONFIGS)
+        if (mainStorage.containsKey(KEY_ANG_CONFIGS)) {
+            throw ProfileStorageException("Remove-all left the legacy server index behind")
         }
         val remainingKeys = mainStorage.allKeys()
             ?: throw ProfileStorageException("Could not verify remove-all cleanup markers")
@@ -1342,6 +1396,9 @@ object MmkvManager {
      */
     fun encodeServerRaw(guid: String, config: String) {
         withProfileIndexLock {
+            if (subscriptionIdsForServerLocked(guid).any(::hasPendingSnapshotRestoreLocked)) {
+                throw ProfileStorageException("Cannot update raw profile data while snapshot recovery is pending")
+            }
             val subId = getSubscriptionId(decodeServerConfig(guid)?.subscriptionId)
             if (hasPendingSnapshotRestoreLocked(subId)) {
                 throw ProfileStorageException("Cannot update raw profile data while snapshot recovery is pending")
@@ -1419,6 +1476,21 @@ object MmkvManager {
 
     private fun getSubscriptionId(subscriptionId: String?): String {
         return subscriptionId?.ifEmpty { DEFAULT_SUBSCRIPTION_ID } ?: DEFAULT_SUBSCRIPTION_ID
+    }
+
+    /** Must be called while holding the profile-index lock. */
+    private fun subscriptionIdsForServerLocked(guid: String): Set<String> {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate profile owners while storage keys are unreadable")
+        val owners = linkedSetOf<String>()
+        keys.filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }.forEach { key ->
+            val raw = mainStorage.decodeString(key)
+                ?: throw ProfileStorageException("Cannot read profile ownership index $key")
+            val ids = JsonUtil.fromJsonSafe(raw, Array<String>::class.java)
+                ?: throw ProfileStorageException("Cannot decode profile ownership index $key")
+            if (guid in ids) owners.add(key.removePrefix(KEY_SUB_SERVER_PREFIX))
+        }
+        return owners
     }
 
     /** Must be called while holding the profile-index lock. */
@@ -1609,7 +1681,7 @@ object MmkvManager {
                     subStorage.encode(key, JsonUtil.toJson(subItem)),
                     "Failed to save subscription record",
                 )
-                if (!indexExists || !decodeSubsList().contains(key)) {
+                if (!indexExists || !subsList.contains(key)) {
                     requireStorageWrite(
                         mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(subsList)),
                         "Failed to publish subscription index",
@@ -1619,11 +1691,18 @@ object MmkvManager {
                 // New records are removed on failure. Existing records are restored to
                 // their exact previous JSON if a later index publication fails.
                 if (existedBefore && previousJson != null) {
-                    runCatching {
-                        requireStorageWrite(subStorage.encode(key, previousJson!!), "Failed to roll back existing subscription record")
-                    }.onFailure { Log.e(TAG, "Failed to restore existing subscription record after index failure", it) }
+                    try {
+                        requireStorageWrite(subStorage.encode(key, previousJson), "Failed to roll back existing subscription record")
+                        if (subStorage.decodeString(key) != previousJson) {
+                            throw ProfileStorageException("Existing subscription rollback verification failed")
+                        }
+                    } catch (rollbackError: Throwable) {
+                        error.addSuppressed(rollbackError)
+                        Log.e(TAG, "Existing subscription rollback failed; storage state is uncertain", rollbackError)
+                    }
                 } else if (!existedBefore) {
                     subStorage.remove(key)
+                    if (subStorage.containsKey(key)) error.addSuppressed(ProfileStorageException("New subscription rollback verification failed"))
                 }
                 throw error
             }
