@@ -275,6 +275,29 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository keeps a pinned recovery generation readable after normal TTL expiry`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) { backing.remove(key) }
+        }
+        var now = 1L
+        val repository = SubscriptionSnapshotRepository(store, cipher) { now }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 1L, remark = "pinned")))
+        val slot = repository.loadLatestSlot("sub-1")!!
+        val generation = repository.loadLatest("sub-1")!!.generation
+        now = 8L * 24L * 60L * 60L * 1000L
+
+        assertNull(repository.loadLatest("sub-1"))
+        assertTrue(repository.loadExact("sub-1", slot, generation)?.profiles?.first()?.profileJson?.contains("pinned") == true)
+    }
+
+    @Test
     fun `repository detects unreadable orphan snapshot blobs`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {
@@ -311,7 +334,7 @@ class SubscriptionSnapshotCipherTest {
 
         assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "one")))
         assertTrue(repository.save(sampleSnapshot(subscriptionId = "sub-2", createdAt = 10L, remark = "other")))
-        repository.delete("sub-1")
+        assertTrue(repository.delete("sub-1"))
 
         assertNull(repository.loadLatest("sub-1"))
         assertEquals("sub-2", repository.loadLatest("sub-2")?.subscriptionId)

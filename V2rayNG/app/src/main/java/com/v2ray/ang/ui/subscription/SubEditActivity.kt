@@ -113,7 +113,10 @@ class SubEditActivity : BaseComponentActivity() {
                 }
                 editSubId
             }
-            SubscriptionUpdater.syncOne(subId = savedSubId)
+            // Persisting the subscription is the save transaction. A scheduling failure
+            // must not be reported as a failed save (or leave a new-sub editor open to duplicate it).
+            runCatching { SubscriptionUpdater.syncOne(subId = savedSubId) }
+                .onFailure { LogUtil.e(AppConfig.TAG, "Subscription saved, but initial sync scheduling failed", it) }
             SettingsChangeManager.makeSetupGroupTab()
             toastSuccess(R.string.toast_success)
             finish()
