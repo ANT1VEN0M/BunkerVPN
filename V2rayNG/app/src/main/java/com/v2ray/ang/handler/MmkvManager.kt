@@ -1406,12 +1406,9 @@ object MmkvManager {
                 // New records are removed on failure. Existing records are restored to
                 // their exact previous JSON if a later index publication fails.
                 if (existedBefore) {
-                    val previous = subStorage.decodeString(key)
-                    if (previous != null && previous != previousJson) {
-                        runCatching {
-                            requireStorageWrite(subStorage.encode(key, previousJson!!), "Failed to roll back existing subscription record")
-                        }.onFailure { Log.e(TAG, "Failed to restore existing subscription record after index failure", it) }
-                    }
+                    runCatching {
+                        requireStorageWrite(subStorage.encode(key, previousJson!!), "Failed to roll back existing subscription record")
+                    }.onFailure { Log.e(TAG, "Failed to restore existing subscription record after index failure", it) }
                 } else {
                     subStorage.remove(key)
                 }
