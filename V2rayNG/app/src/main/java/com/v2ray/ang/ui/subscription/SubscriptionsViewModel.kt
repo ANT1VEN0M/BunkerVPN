@@ -63,6 +63,15 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         snapshotPreviewJob = viewModelScope.launch(Dispatchers.IO) {
             val previews = linkedMapOf<String, LastGoodSnapshotInfo>()
             val pending = linkedSetOf<String>()
+            try {
+                // Include restore markers whose subscription row or SUB_IDS entry is missing.
+                // These orphan transactions still hold the global profile mutation barrier.
+                pending.addAll(MmkvManager.getPendingSnapshotRestoreIds())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to enumerate snapshot recovery markers", error)
+            }
 
             subscriptionIds.forEach { id ->
                 currentCoroutineContext().ensureActive()
