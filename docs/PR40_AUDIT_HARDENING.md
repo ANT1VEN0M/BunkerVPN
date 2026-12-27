@@ -228,8 +228,9 @@ imports and manual append imports. A non-default destination must still exist in
 storage, regardless of whether the import is manual or remote. Subscription deletion is
 blocked while any restore/remove-all recovery is pending, preventing deletion of the only UI
 entry that could expose a restore marker. An already-committed deletion journal with its
-subscription row absent is the exception: startup may finish that deletion and remove its
-remaining snapshot/restore markers rather than deadlocking behind its own cleanup barrier.
+subscription row absent is the exception only when no unrelated restore or remove-all
+transaction is pending: startup may finish that deletion and remove its remaining
+snapshot/restore markers rather than deadlocking behind its own cleanup barrier.
 
 The subscriptions screen now enumerates restore-marker keys independently of subscription
 rows. Orphan markers are displayed with an explicit discard action; the discard operation no
