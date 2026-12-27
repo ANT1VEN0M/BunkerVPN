@@ -9,6 +9,10 @@ internal object ProfileReplacement {
     fun hasEmptyServerIndexId(keys: Collection<String>, prefix: String): Boolean =
         keys.any { it.startsWith(prefix) && it.removePrefix(prefix).isBlank() }
 
+    /** Server indexes must contain unique, non-blank GUIDs; an empty list is valid. */
+    fun isValidServerIndex(serverIds: List<String>): Boolean =
+        serverIds.none { it.isBlank() } && serverIds.distinct().size == serverIds.size
+
     /**
      * Reads an existing subscription index without treating a corrupt index as an empty list.
      * A missing key is a new subscription; a present but unreadable key must fail closed.
@@ -21,8 +25,7 @@ internal object ProfileReplacement {
             com.google.gson.Gson().fromJson(rawJson, Array<String>::class.java)?.toList()
         }.getOrNull() ?: return null
 
-        if (decoded.any { it.isNullOrBlank() }) return null
-        if (decoded.distinct().size != decoded.size) return null
+        if (!isValidServerIndex(decoded)) return null
         return decoded
     }
 
