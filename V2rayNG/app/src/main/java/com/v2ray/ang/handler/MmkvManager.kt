@@ -1423,8 +1423,9 @@ object MmkvManager {
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
             // Publish the durable cleanup marker BEFORE the first index mutation. A process
-            // death at any later point is therefore discoverable by startup cleanup. If the
-            // index update rolls back and the subscription record remains, cleanup safely skips it.
+            // death at any later point is therefore discoverable by startup cleanup. The marker
+            // records the user's deletion intent, so startup resumes the deletion even if the
+            // subscription record or one of its indexes still exists.
             requireStorageWrite(
                 mainStorage.encode(cleanupMarkerKey, JsonUtil.toJson(serverList)),
                 "Failed to mark subscription snapshot for cleanup",
