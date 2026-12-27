@@ -1440,7 +1440,7 @@ object MmkvManager {
             indexExists = mainStorage.containsKey(KEY_SUB_IDS),
             rawJson = mainStorage.decodeString(KEY_SUB_IDS),
         ) ?: throw ProfileStorageException("Cannot clear all servers with an unreadable subscription index")
-        val subscriptions = decodeSubscriptions()
+        val subscriptions = decodeSubscriptionsLocked()
         // Include orphaned SUB_SERVERS_* indexes too. Otherwise a stale index omitted from
         // SUB_IDS could continue pointing at payloads after the global payload stores are cleared.
         val allMainKeys = mainStorage.allKeys()
@@ -1843,6 +1843,11 @@ object MmkvManager {
      * @return The list of subscriptions.
      */
     fun decodeSubscriptions(): List<SubscriptionCache> = withProfileIndexLock {
+        decodeSubscriptionsLocked()
+    }
+
+    /** Must be called while holding the profile-index lock; avoids recursively locking MMKV. */
+    private fun decodeSubscriptionsLocked(): List<SubscriptionCache> {
         initSubsListLocked()
         val subscriptions = mutableListOf<SubscriptionCache>()
         decodeSubsList().forEach { key ->
@@ -1852,7 +1857,7 @@ object MmkvManager {
                 subscriptions.add(SubscriptionCache(key, item))
             }
         }
-        subscriptions
+        return subscriptions
     }
 
     /**
