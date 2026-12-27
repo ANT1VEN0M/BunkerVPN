@@ -114,6 +114,11 @@ internal class SubscriptionSnapshotRepository(
         if (subscriptionId.isBlank()) return
         store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A))
         store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B))
+        // MMKV remove() has no success result. Verify absence before callers clear the
+        // durable cleanup/restore markers; hasAny fails closed if storage cannot be read.
+        if (hasAny(subscriptionId)) {
+            throw IllegalStateException("Encrypted subscription snapshots could not be fully deleted")
+        }
     }
 
     private fun readSlots(subscriptionId: String): List<StoredSnapshot> =
