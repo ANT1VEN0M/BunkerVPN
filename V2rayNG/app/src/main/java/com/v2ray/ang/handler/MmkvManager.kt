@@ -138,6 +138,19 @@ object MmkvManager {
         hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
     }
 
+    fun getPendingSnapshotRestoreIds(): Set<String> = withProfileIndexLock {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate snapshot recovery markers")
+        keys.asSequence()
+            .filter {
+                it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                    !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
+            }
+            .map { it.removePrefix(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
     fun hasPendingRemoveAll(): Boolean = withProfileIndexLock {
         mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
     }
@@ -162,9 +175,20 @@ object MmkvManager {
                 return 0
             }
         } else if (removeAllState.first) {
-            // PREPARED, ABORTED, and unreadable markers are barriers, never delete authorization.
-            Log.w(TAG, "Uncommitted or unreadable remove-all marker found; automatic destructive retry is blocked")
-            return 0
+            if (removeAllState.second == "PREPARED") {
+                // PREPARED means indexes may be partially cleared, but payload deletion was
+                // never committed. removeAllServer() restores the durable index backups.
+                try {
+                    removeAllServer()
+                } catch (error: Throwable) {
+                    Log.w(TAG, "Prepared remove-all rollback remains pending", error)
+                    return 0
+                }
+            } else {
+                // Unknown or unreadable markers are barriers, never delete authorization.
+                Log.w(TAG, "Uncommitted or unreadable remove-all marker found; automatic destructive retry is blocked")
+                return 0
+            }
         }
         // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
         // dedicated cleanup marker is a durable deletion intent and must resume removeSubscription.
@@ -303,7 +327,7 @@ object MmkvManager {
      */
     fun discardPendingSnapshotRestore(subscriptionId: String): Boolean = withProfileIndexLock {
         val normalizedId = getSubscriptionId(subscriptionId)
-        if (normalizedId == DEFAULT_SUBSCRIPTION_ID || !subStorage.containsKey(normalizedId)) return@withProfileIndexLock false
+        if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock false
         if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return@withProfileIndexLock false
         val markerKey = snapshotRestoreMarkerKey(normalizedId)
         if (!mainStorage.containsKey(markerKey)) return@withProfileIndexLock false
