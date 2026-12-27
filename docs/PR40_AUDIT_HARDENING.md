@@ -250,6 +250,13 @@ These changes still require real-device instrumentation for MMKV MULTI_PROCESS, 
 boundaries, Keystore behavior, and cross-process import/restore races. CI unit/build success
 does not replace those tests.
 
+One legacy edge remains intentionally unresolved: if a pre-journal boolean cleanup marker is
+present, the subscription row still exists, and its server index has already become empty, the
+original GUID list cannot be recovered from that marker. Startup refuses to invent the list or
+silently commit destructive cleanup; the marker remains for explicit recovery. A safe migration
+must determine whether profile payload ownership can be reconstructed without claiming unknown
+or corrupt payloads. This case is included in the requested independent follow-up review.
+
 
 ### Follow-up findings from the independent PR #45 audit
 
