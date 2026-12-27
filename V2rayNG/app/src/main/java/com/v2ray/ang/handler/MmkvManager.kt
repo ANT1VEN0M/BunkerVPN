@@ -138,6 +138,34 @@ object MmkvManager {
     }
 
     /**
+     * Retries snapshot cleanup left behind by a process death or a failed subscription delete.
+     * A restore marker is retained until both encrypted slots have been removed successfully.
+     */
+    fun cleanupOrphanedSubscriptionSnapshots(): Int = withProfileIndexLock {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate pending snapshot cleanup markers")
+        val markerKeys = keys.filter {
+            it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
+        }
+        var cleaned = 0
+        markerKeys.forEach { markerKey ->
+            val subscriptionId = markerKey.removePrefix(KEY_SUBSCRIPTION_RESTORE_PREFIX)
+            if (subscriptionId.isBlank() || subStorage.containsKey(subscriptionId)) return@forEach
+            try {
+                subscriptionSnapshotRepository.delete(subscriptionId)
+                mainStorage.remove("${markerKey}_BACKUP_READY")
+                mainStorage.remove("${markerKey}_APPLIED")
+                mainStorage.remove(markerKey)
+                cleaned++
+            } catch (error: Throwable) {
+                Log.w(TAG, "Orphan snapshot cleanup remains pending for $subscriptionId", error)
+            }
+        }
+        cleaned
+    }
+
+    /**
      * Explicitly abandons an interrupted restore after user confirmation. Both encrypted
      * snapshots are deleted before markers are cleared, so a failed deletion leaves the
      * recovery state visible and continues to block profile replacement.
