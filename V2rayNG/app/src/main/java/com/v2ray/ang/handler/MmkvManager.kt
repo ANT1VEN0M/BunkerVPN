@@ -150,18 +150,19 @@ object MmkvManager {
         // are wiped. Resume the explicit remove-all operation before processing per-subscription
         // snapshot markers; key presence is fail-closed even if its value is unreadable.
         val removeAllState = withProfileIndexLock {
-            if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) else null
+            val present = mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
+            present to if (present) mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) else null
         }
-        if (removeAllState == "COMMITTED") {
+        if (removeAllState.first && removeAllState.second == "COMMITTED") {
             try {
                 removeAllServer()
             } catch (error: Throwable) {
                 Log.w(TAG, "Committed remove-all remains pending; cleanup is deferred", error)
                 return 0
             }
-        } else if (removeAllState != null) {
+        } else if (removeAllState.first) {
             // PREPARED, ABORTED, and unreadable markers are barriers, never delete authorization.
-            Log.w(TAG, "Uncommitted remove-all marker found; automatic destructive retry is blocked")
+            Log.w(TAG, "Uncommitted or unreadable remove-all marker found; automatic destructive retry is blocked")
             return 0
         }
         // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
