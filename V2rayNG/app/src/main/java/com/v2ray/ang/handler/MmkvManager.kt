@@ -1844,7 +1844,14 @@ object MmkvManager {
             val normalizedId = getSubscriptionId(subid)
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
             val cleanupMarkerKey = snapshotCleanupMarkerKey(normalizedId)
+            val otherRestorePending = mainStorage.allKeys()?.any { key ->
+                key.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                    !key.endsWith("_BACKUP_READY") &&
+                    !key.endsWith("_APPLIED") &&
+                    key != snapshotRestoreMarkerKey(normalizedId)
+            } ?: throw ProfileStorageException("Cannot inspect other recovery markers before subscription deletion")
             val deletionAlreadyCommitted = !mainStorage.containsKey(KEY_REMOVE_ALL_PENDING) &&
+                !otherRestorePending &&
                 mainStorage.containsKey(cleanupMarkerKey) &&
                 !subStorage.containsKey(normalizedId)
             if (hasPendingSnapshotRestoreLocked(normalizedId) && !deletionAlreadyCommitted) {
