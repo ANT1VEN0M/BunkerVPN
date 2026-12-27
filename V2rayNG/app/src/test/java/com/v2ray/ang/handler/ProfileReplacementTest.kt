@@ -116,6 +116,13 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `rejects present recovery flags that do not decode to true`() {
+        assertEquals(true, ProfileReplacement.isCorruptJournalFlag(true, false))
+        assertEquals(false, ProfileReplacement.isCorruptJournalFlag(true, true))
+        assertEquals(false, ProfileReplacement.isCorruptJournalFlag(false, false))
+    }
+
+    @Test
     fun `publishes a subscription index when the id was not previously listed`() {
         assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(false, true))
         assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(true, false))
