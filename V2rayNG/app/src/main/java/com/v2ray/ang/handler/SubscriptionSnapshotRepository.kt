@@ -101,7 +101,7 @@ internal class SubscriptionSnapshotRepository(
         if (subscriptionId.isBlank() || slot !in setOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)) {
             return null
         }
-        return readSlot(subscriptionId, slot)
+        return readSlot(subscriptionId, slot, enforceAge = false)
             ?.takeIf { it.snapshot.generation == generation }
             ?.snapshot
     }
@@ -110,22 +110,35 @@ internal class SubscriptionSnapshotRepository(
         readSlots(subscriptionId)
             .maxWithOrNull(compareBy<StoredSnapshot> { it.snapshot.generation }.thenBy { it.snapshot.createdAtMillis })
 
-    fun delete(subscriptionId: String) {
-        if (subscriptionId.isBlank()) return
-        store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A))
-        store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B))
+    /** Deletes both slots and verifies that neither encrypted blob remains. */
+    fun delete(subscriptionId: String): Boolean {
+        if (subscriptionId.isBlank()) return false
+        return runCatching {
+            store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A))
+            store.remove(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B))
+            store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_A)) == null &&
+                store.read(storageKey(subscriptionId, SubscriptionSnapshotCipher.SLOT_B)) == null
+        }.getOrDefault(false)
     }
 
     private fun readSlots(subscriptionId: String): List<StoredSnapshot> =
         listOf(SubscriptionSnapshotCipher.SLOT_A, SubscriptionSnapshotCipher.SLOT_B)
             .mapNotNull { slot -> readSlot(subscriptionId, slot) }
 
-    private fun readSlot(subscriptionId: String, slot: String): StoredSnapshot? {
+    private fun readSlot(
+        subscriptionId: String,
+        slot: String,
+        enforceAge: Boolean = true,
+    ): StoredSnapshot? {
         val blob = runCatching { store.read(storageKey(subscriptionId, slot)) }.getOrNull() ?: return null
         val plaintext = runCatching { cipher.decrypt(subscriptionId, slot, blob) }.getOrNull() ?: return null
         val snapshot = SubscriptionSnapshotCodec.deserialize(plaintext, subscriptionId) ?: return null
-        val age = nowMillis() - snapshot.createdAtMillis
-        if (age < -MAX_FUTURE_SKEW_MILLIS || age > MAX_AGE_MILLIS) return null
+        // A pinned generation belongs to an in-flight recovery transaction. Its TTL must not
+        // invalidate the transaction halfway through; normal "latest" selection still enforces TTL.
+        if (enforceAge) {
+            val age = nowMillis() - snapshot.createdAtMillis
+            if (age < -MAX_FUTURE_SKEW_MILLIS || age > MAX_AGE_MILLIS) return null
+        }
         return StoredSnapshot(slot, snapshot)
     }
 

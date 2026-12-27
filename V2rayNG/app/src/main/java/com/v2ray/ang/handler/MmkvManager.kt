@@ -52,6 +52,7 @@ object MmkvManager {
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
     private const val KEY_SUBSCRIPTION_RESTORE_PREFIX = "BUNKER_SNAPSHOT_RESTORE_"
+    private const val KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX = "BUNKER_SNAPSHOT_DELETE_PENDING_"
     private const val KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX = "LEGACY_SERVER_INDEX_MIGRATED_"
     private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
@@ -325,6 +326,29 @@ object MmkvManager {
 
     private fun snapshotRestoreAppliedKey(subscriptionId: String): String {
         return "${snapshotRestoreMarkerKey(subscriptionId)}_APPLIED"
+    }
+
+    private fun snapshotDeletePendingKey(subscriptionId: String): String {
+        return "$KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX$subscriptionId"
+    }
+
+    /** Retry snapshot cleanup after a subscription was removed but storage deletion failed. */
+    fun cleanupPendingSubscriptionSnapshots() = withProfileIndexLock {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate pending snapshot cleanup markers")
+        keys.filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX) }
+            .forEach { markerKey ->
+                val subscriptionId = markerKey.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX)
+                if (subscriptionId.isBlank() || subStorage.containsKey(subscriptionId)) return@forEach
+                if (subscriptionSnapshotRepository.delete(subscriptionId)) {
+                    mainStorage.remove(markerKey)
+                    mainStorage.remove(snapshotRestoreMarkerKey(subscriptionId))
+                    mainStorage.remove(snapshotRestoreBackupReadyKey(subscriptionId))
+                    mainStorage.remove(snapshotRestoreAppliedKey(subscriptionId))
+                } else {
+                    Log.w(TAG, "Pending snapshot cleanup still failed for a removed subscription")
+                }
+            }
     }
 
     private fun saveSubscriptionSnapshot(subscriptionId: String, serverGuids: List<String>): Boolean {
@@ -1132,7 +1156,11 @@ object MmkvManager {
         // blobs belonging to unknown/orphaned subscription IDs cannot survive "remove all".
         subscriptionSnapshotStorage.clearAll()
         mainStorage.allKeys().orEmpty()
-            .filter { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+            .filter {
+                it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                    it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_DELETE_PREFIX) ||
+                    it.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX)
+            }
             .forEach(mainStorage::remove)
         subscriptionIds.forEach { mainStorage.remove(serverListKey(it)) }
         count
@@ -1303,6 +1331,13 @@ object MmkvManager {
             ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable subscription index")
             val updatedSubsList = subsList.filterNot { it == normalizedId }
 
+            // Record cleanup intent before the first destructive write. If the process dies
+            // at any later point, startup can retry encrypted snapshot deletion.
+            requireStorageWrite(
+                mainStorage.encode(snapshotDeletePendingKey(normalizedId), true),
+                "Failed to persist subscription snapshot cleanup marker",
+            )
+
             // Commit indexes before deleting payloads. If either write fails, profile data and
             // the encrypted snapshot remain available for recovery.
             requireStorageWrite(
@@ -1356,11 +1391,15 @@ object MmkvManager {
             mainStorage.remove(serverIndexKey)
 
             // Delete the encrypted backup only after the subscription removal has committed.
-            runCatching { subscriptionSnapshotRepository.delete(normalizedId) }
-                .onFailure { Log.w(TAG, "Failed to delete removed subscription snapshot", it) }
-            mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
-            mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
-            mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+            // Keep cleanup/recovery markers until both slots are confirmed absent.
+            if (subscriptionSnapshotRepository.delete(normalizedId)) {
+                mainStorage.remove(snapshotDeletePendingKey(normalizedId))
+                mainStorage.remove(snapshotRestoreMarkerKey(normalizedId))
+                mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
+                mainStorage.remove(snapshotRestoreAppliedKey(normalizedId))
+            } else {
+                Log.e(TAG, "Subscription removed, but encrypted snapshot cleanup is pending")
+            }
         }
     }
 

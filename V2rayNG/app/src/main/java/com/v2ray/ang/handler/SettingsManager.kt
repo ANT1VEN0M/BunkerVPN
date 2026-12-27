@@ -56,6 +56,7 @@ object SettingsManager {
         val steps = listOf<Pair<String, () -> Unit>>(
             "default settings" to { ensureDefaultSettings() },
             "default subscription" to { ensureDefaultSubscription() },
+            "pending subscription snapshot cleanup" to { MmkvManager.cleanupPendingSubscriptionSnapshots() },
             "legacy subscription URL migration" to { migrateLegacyBunkerSubscriptionUrl() },
             "routing rulesets" to { initRoutingRulesets(context) },
             "legacy server-list migration" to { migrateServerListToSubscriptions() },
