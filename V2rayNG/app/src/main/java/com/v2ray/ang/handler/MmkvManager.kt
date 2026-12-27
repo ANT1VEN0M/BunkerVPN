@@ -1395,7 +1395,7 @@ object MmkvManager {
                         mainStorage.containsKey(serverListKey(subscriptionId)),
                         mainStorage.decodeString(serverListKey(subscriptionId)),
                     )
-                    if (verified != original) {
+                    if (verified != original || !mainStorage.containsKey(serverListKey(subscriptionId))) {
                         throw ProfileStorageException("Interrupted remove-all rollback verification failed for $subscriptionId")
                     }
                 }
