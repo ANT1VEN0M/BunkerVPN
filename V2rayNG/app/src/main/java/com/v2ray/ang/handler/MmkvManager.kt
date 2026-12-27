@@ -142,41 +142,61 @@ object MmkvManager {
      * Retries snapshot cleanup left behind by a process death or a failed subscription delete.
      * A restore marker is retained until both encrypted slots have been removed successfully.
      */
-    fun cleanupOrphanedSubscriptionSnapshots(): Int = withProfileIndexLock {
-        val keys = mainStorage.allKeys()
-            ?: throw ProfileStorageException("Cannot enumerate pending snapshot cleanup markers")
-        val restoreMarkerKeys = keys.filter {
-            it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
-                !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
+    fun cleanupOrphanedSubscriptionSnapshots(): Int {
+        // Snapshot-restore markers describe a restore transaction, not a deletion. Only the
+        // dedicated cleanup marker is a durable deletion intent and must resume removeSubscription.
+        val pending = withProfileIndexLock {
+            val keys = mainStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot enumerate pending snapshot cleanup markers")
+            val deletionIds = keys
+                .filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+                .map { it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val restoreOnlyIds = keys
+                .filter {
+                    it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                        !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
+                }
+                .map { it.removePrefix(KEY_SUBSCRIPTION_RESTORE_PREFIX) }
+                .filter { it.isNotBlank() && it !in deletionIds }
+                .distinct()
+                .filter { !subStorage.containsKey(it) }
+            deletionIds to restoreOnlyIds
         }
-        val cleanupMarkerKeys = keys.filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
-        val pendingBySubscription = buildMap<String, Pair<String?, String?>> {
-            restoreMarkerKeys.forEach { key ->
-                put(key.removePrefix(KEY_SUBSCRIPTION_RESTORE_PREFIX), key to null)
-            }
-            cleanupMarkerKeys.forEach { key ->
-                val id = key.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX)
-                val previous = get(id)
-                put(id, (previous?.first) to key)
-            }
-        }
+
         var cleaned = 0
-        pendingBySubscription.forEach { (subscriptionId, markers) ->
-            if (subscriptionId.isBlank() || subStorage.containsKey(subscriptionId)) return@forEach
+        // Do not hold the profile-index lock here: removeSubscription acquires it itself.
+        // Re-running the deletion path is idempotent and completes index, payload and snapshot
+        // cleanup from whichever durable phase was reached before process death.
+        pending.first.forEach { subscriptionId ->
             try {
-                subscriptionSnapshotRepository.delete(subscriptionId)
-                markers.first?.let { restoreKey ->
+                removeSubscription(subscriptionId)
+                cleaned++
+            } catch (error: Throwable) {
+                Log.w(TAG, "Interrupted subscription deletion remains pending for $subscriptionId", error)
+            }
+        }
+
+        // Older interrupted restore/deletion states may have a restore marker but no dedicated
+        // deletion marker. If the subscription record is already absent, only discard its
+        // encrypted snapshots and restore markers; never infer a deletion from a restore marker.
+        pending.second.forEach { subscriptionId ->
+            try {
+                withProfileIndexLock {
+                    if (subStorage.containsKey(subscriptionId)) return@withProfileIndexLock
+                    subscriptionSnapshotRepository.delete(subscriptionId)
+                    val restoreKey = snapshotRestoreMarkerKey(subscriptionId)
                     mainStorage.remove("${restoreKey}_BACKUP_READY")
                     mainStorage.remove("${restoreKey}_APPLIED")
                     mainStorage.remove(restoreKey)
+                    cleaned++
                 }
-                markers.second?.let(mainStorage::remove)
-                cleaned++
             } catch (error: Throwable) {
-                Log.w(TAG, "Orphan snapshot cleanup remains pending for $subscriptionId", error)
+                Log.w(TAG, "Orphan restore snapshot cleanup remains pending for $subscriptionId", error)
             }
         }
-        cleaned
+        return cleaned
     }
 
     /**
