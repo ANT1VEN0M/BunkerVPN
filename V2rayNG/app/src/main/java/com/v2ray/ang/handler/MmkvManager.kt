@@ -1401,10 +1401,21 @@ object MmkvManager {
             if (normalizedId == DEFAULT_SUBSCRIPTION_ID) return@withProfileIndexLock
 
             val serverIndexKey = serverListKey(normalizedId)
-            val serverList = ProfileReplacement.decodeExistingServerIndex(
+            val cleanupMarkerKey = snapshotCleanupMarkerKey(normalizedId)
+            val indexServerList = ProfileReplacement.decodeExistingServerIndex(
                 indexExists = mainStorage.containsKey(serverIndexKey),
                 rawJson = mainStorage.decodeString(serverIndexKey),
             ) ?: throw ProfileStorageException("Cannot remove subscription with an unreadable server index")
+            // New cleanup markers carry the original server GUIDs so startup can finish
+            // payload deletion even if the process died after publishing an empty index.
+            // Legacy boolean markers fall back to the currently published index.
+            val serverList = if (mainStorage.containsKey(cleanupMarkerKey)) {
+                val markerValue = mainStorage.decodeString(cleanupMarkerKey)
+                if (markerValue == null) indexServerList else {
+                    ProfileReplacement.decodeExistingServerIndex(true, markerValue)
+                        ?: throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
+                }
+            } else indexServerList
             val subsList = ProfileReplacement.decodeExistingServerIndex(
                 indexExists = mainStorage.containsKey(KEY_SUB_IDS),
                 rawJson = mainStorage.decodeString(KEY_SUB_IDS),
@@ -1415,7 +1426,7 @@ object MmkvManager {
             // death at any later point is therefore discoverable by startup cleanup. If the
             // index update rolls back and the subscription record remains, cleanup safely skips it.
             requireStorageWrite(
-                mainStorage.encode(snapshotCleanupMarkerKey(normalizedId), true),
+                mainStorage.encode(cleanupMarkerKey, JsonUtil.toJson(serverList)),
                 "Failed to mark subscription snapshot for cleanup",
             )
 
