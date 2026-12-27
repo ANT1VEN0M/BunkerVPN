@@ -134,3 +134,6 @@ Still outstanding: device-level MMKV multi-process and Keystore tests, forced pr
 ### Follow-up: durable snapshot cleanup marker
 
 A dedicated `BUNKER_SNAPSHOT_CLEANUP_<subscriptionId>` marker is now published before the subscription record is removed. This covers the case where a subscription had no pending restore marker but its encrypted snapshot deletion failed or the process died during deletion. Startup cleanup scans both restore markers and cleanup markers, retries deletion for subscriptions whose records are absent, and removes the markers only after the snapshot repository deletion succeeds. `removeAllServer` clears the new cleanup-marker prefix together with the snapshot store.
+
+
+The cleanup marker is written before the first server-index mutation, not merely before deleting the subscription record. This closes the crash window where the indexes could be changed while no durable cleanup marker existed. If an index write fails and the subscription record remains, startup cleanup sees that record and safely skips the marker; the marker is retained for a later successful deletion or cleanup pass.
