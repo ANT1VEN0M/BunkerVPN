@@ -184,6 +184,74 @@ object MmkvManager {
     }.getOrDefault(false)
 
     /**
+     * Explicit last-resort recovery for a damaged remove-all journal.
+     *
+     * This is intentionally destructive: it completes the user's original "remove all
+     * profiles" request without relying on possibly corrupt indexes/backups. Subscription
+     * records and their URLs are retained. The pending marker is removed last, so any
+     * interruption remains retryable and continues to block profile mutations.
+     */
+    fun forceCompletePendingRemoveAllRecovery(): Boolean = runCatching {
+        withProfileIndexLock {
+            if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) {
+                throw ProfileStorageException("No pending remove-all transaction exists")
+            }
+            val keys = mainStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot enumerate storage keys for emergency recovery")
+
+            // Complete the destructive intent idempotently. Never remove the journal until
+            // every payload store and every profile index/cleanup marker has been verified.
+            profileFullStorage.clearAll()
+            serverAffStorage.clearAll()
+            serverRawStorage.clearAll()
+            subscriptionSnapshotStorage.clearAll()
+            if (profileFullStorage.allKeys()?.isNotEmpty() != false ||
+                serverAffStorage.allKeys()?.isNotEmpty() != false ||
+                serverRawStorage.allKeys()?.isNotEmpty() != false ||
+                subscriptionSnapshotStorage.allKeys()?.isNotEmpty() != false
+            ) {
+                throw ProfileStorageException("Emergency recovery could not verify payload cleanup")
+            }
+
+            removeMainKeyAndVerify(KEY_SELECTED_SERVER, "selected profile")
+            keys.filter { key ->
+                key.startsWith(KEY_SUB_SERVER_PREFIX) ||
+                    key.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                    key.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) ||
+                    key.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX) ||
+                    key.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) ||
+                    key == KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST ||
+                    key == KEY_ANG_CONFIGS
+            }.distinct().forEach { key ->
+                removeMainKeyAndVerify(key, "recovery metadata $key")
+            }
+
+            val remainingKeys = mainStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot verify emergency recovery metadata cleanup")
+            if (remainingKeys.any { key ->
+                    key.startsWith(KEY_SUB_SERVER_PREFIX) ||
+                        key.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) ||
+                        key.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) ||
+                        key.startsWith(KEY_LEGACY_SERVER_INDEX_MIGRATED_PREFIX) ||
+                        key.startsWith(KEY_REMOVE_ALL_INDEX_BACKUP_PREFIX) ||
+                        key == KEY_REMOVE_ALL_INDEX_BACKUP_MANIFEST ||
+                        key == KEY_ANG_CONFIGS ||
+                        key == KEY_SELECTED_SERVER
+                }
+            ) {
+                throw ProfileStorageException("Emergency recovery left profile metadata behind")
+            }
+
+            // Keep subscription definitions (SUB_IDS and SUB) intact. Remove the global
+            // barrier only after all profile payloads and indexes have been verified empty.
+            removeMainKeyAndVerify(KEY_REMOVE_ALL_PENDING, "remove-all recovery marker")
+        }
+        true
+    }.onFailure { error ->
+        Log.e(TAG, "Emergency remove-all recovery failed; barrier remains active", error)
+    }.getOrDefault(false)
+
+    /**
      * Retries snapshot cleanup left behind by a process death or a failed subscription delete.
      * A restore marker is retained until both encrypted slots have been removed successfully.
      */
