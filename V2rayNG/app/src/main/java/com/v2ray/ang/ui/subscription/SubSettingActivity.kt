@@ -125,6 +125,7 @@ fun SubSettingScreen(
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
     val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
+    val pendingRemoveAllRecoveryState by viewModel.pendingRemoveAllRecoveryState.collectAsStateWithLifecycle()
     val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
     val orphanRecoveryIds = pendingSnapshotRecoveries.filterNot { it in listedSubscriptionIds }.sorted()
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -167,6 +168,33 @@ fun SubSettingScreen(
                 .verticalScrollbar(lazyListState),
             contentPadding = NavigationBarsBottomPadding()
         ) {
+            if (pendingRemoveAllRecoveryState != null) {
+                item(key = "pending-remove-all-recovery") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_remove_all_recovery),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.summary_remove_all_recovery,
+                                pendingRemoveAllRecoveryState ?: "UNKNOWN",
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = viewModel::retryPendingRemoveAllRecovery) {
+                            Text(stringResource(R.string.action_retry_remove_all_recovery))
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
             if (orphanRecoveryIds.isNotEmpty()) {
                 item(key = "orphan-snapshot-recovery-markers") {
                     Column(
