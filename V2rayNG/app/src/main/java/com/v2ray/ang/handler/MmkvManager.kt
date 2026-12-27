@@ -1598,6 +1598,9 @@ object MmkvManager {
 
             encodeSettings("user_deleted_sub_$normalizedId", true)
             subStorage.remove(normalizedId)
+            if (subStorage.containsKey(normalizedId)) {
+                throw ProfileStorageException("Subscription record could not be removed; cleanup intent retained")
+            }
             val selectedServer = getSelectServer()
             val otherSubscriptionServers = decodeServersInOtherSubscriptions(normalizedId)
             if (selectedServer != null && selectedServer in serverList &&
@@ -1637,8 +1640,11 @@ object MmkvManager {
             try {
                 subscriptionSnapshotRepository.delete(normalizedId)
             } catch (error: Throwable) {
-                Log.e(TAG, "Subscription was removed but its encrypted snapshot cleanup failed; cleanup markers retained", error)
-                throw ProfileStorageException("Subscription removed, but encrypted snapshot cleanup must be retried")
+                // The subscription record and indexes are already removed. Keep the durable
+                // cleanup marker for startup retry, but let the caller finish updater cancellation
+                // and default-subscription repair in this process.
+                Log.e(TAG, "Subscription was removed; encrypted snapshot cleanup remains pending", error)
+                return@withProfileIndexLock
             }
             mainStorage.remove(snapshotCleanupMarkerKey(normalizedId))
             mainStorage.remove(snapshotRestoreBackupReadyKey(normalizedId))
