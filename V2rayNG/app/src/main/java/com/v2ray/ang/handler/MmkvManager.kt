@@ -1915,10 +1915,14 @@ object MmkvManager {
             // death at any later point is therefore discoverable by startup cleanup. The marker
             // records the user's deletion intent, so startup resumes the deletion even if the
             // subscription record or one of its indexes still exists.
+            val cleanupJournalJson = JsonUtil.toJson(serverList)
             requireStorageWrite(
-                mainStorage.encode(cleanupMarkerKey, JsonUtil.toJson(serverList)),
+                mainStorage.encode(cleanupMarkerKey, cleanupJournalJson),
                 "Failed to mark subscription snapshot for cleanup",
             )
+            if (mainStorage.decodeString(cleanupMarkerKey) != cleanupJournalJson) {
+                throw ProfileStorageException("Subscription cleanup journal read-back verification failed")
+            }
 
             // Commit indexes before deleting payloads. If either write fails, profile data and
             // the encrypted snapshot remain available for recovery.
