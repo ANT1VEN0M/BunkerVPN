@@ -61,27 +61,37 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         snapshotPreviewJob?.cancel()
         val subscriptionIds = subscriptions.map { it.guid }
         snapshotPreviewJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val previews = buildMap {
-                    subscriptionIds.forEach { id ->
-                        currentCoroutineContext().ensureActive()
-                        MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
-                            put(id, LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount))
-                        }
+            val previews = linkedMapOf<String, LastGoodSnapshotInfo>()
+            val pending = linkedSetOf<String>()
+
+            subscriptionIds.forEach { id ->
+                currentCoroutineContext().ensureActive()
+                try {
+                    MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
+                        previews[id] = LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount)
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // A preview read failure must not prevent recovery-marker inspection.
+                    LogUtil.e(AppConfig.TAG, "Failed to read last-good snapshot preview for $id", error)
                 }
-                val pending = subscriptionIds.filterTo(linkedSetOf(), MmkvManager::hasPendingSnapshotRestore)
+
                 currentCoroutineContext().ensureActive()
-                _lastGoodSnapshots.value = previews
-                _pendingSnapshotRecoveries.value = pending
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to refresh subscription snapshot state", error)
-                currentCoroutineContext().ensureActive()
-                _lastGoodSnapshots.value = emptyMap()
-                _pendingSnapshotRecoveries.value = emptySet()
+                try {
+                    if (MmkvManager.hasPendingSnapshotRestore(id)) pending.add(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Unknown recovery state is displayed as pending, never silently hidden.
+                    pending.add(id)
+                    LogUtil.e(AppConfig.TAG, "Could not inspect snapshot recovery for $id; keeping recovery visible", error)
+                }
             }
+
+            currentCoroutineContext().ensureActive()
+            _lastGoodSnapshots.value = previews
+            _pendingSnapshotRecoveries.value = pending
         }
     }
 
