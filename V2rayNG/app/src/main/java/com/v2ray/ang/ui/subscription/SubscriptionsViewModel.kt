@@ -46,6 +46,8 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     val lastGoodSnapshots: StateFlow<Map<String, LastGoodSnapshotInfo>> = _lastGoodSnapshots.asStateFlow()
     private val _pendingSnapshotRecoveries = MutableStateFlow<Set<String>>(emptySet())
     val pendingSnapshotRecoveries: StateFlow<Set<String>> = _pendingSnapshotRecoveries.asStateFlow()
+    private val _pendingRemoveAllRecoveryState = MutableStateFlow<String?>(null)
+    val pendingRemoveAllRecoveryState: StateFlow<String?> = _pendingRemoveAllRecoveryState.asStateFlow()
     private var snapshotPreviewJob: Job? = null
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
@@ -98,9 +100,19 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 }
             }
 
+            val removeAllState = try {
+                MmkvManager.getPendingRemoveAllRecoveryState()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to inspect remove-all recovery state", error)
+                "UNREADABLE"
+            }
+
             currentCoroutineContext().ensureActive()
             _lastGoodSnapshots.value = previews
             _pendingSnapshotRecoveries.value = pending
+            _pendingRemoveAllRecoveryState.value = removeAllState
         }
     }
 
@@ -116,6 +128,20 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 toastError(R.string.toast_snapshot_recovery_discard_failed)
                 reload()
             }
+        }
+    }
+
+    fun retryPendingRemoveAllRecovery() {
+        launchLoading {
+            val recovered = withContext(Dispatchers.IO) {
+                MmkvManager.retryPendingRemoveAllRecovery()
+            }
+            if (recovered) {
+                toastSuccess(R.string.toast_remove_all_recovery_completed)
+            } else {
+                toastError(R.string.toast_remove_all_recovery_failed)
+            }
+            reload()
         }
     }
 
