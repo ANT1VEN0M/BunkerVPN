@@ -1602,14 +1602,19 @@ object MmkvManager {
      */
     private fun initSubsListLocked() {
         if (mainStorage.containsKey(KEY_SUB_IDS)) {
-            ProfileReplacement.decodeExistingServerIndex(
-                indexExists = true,
-                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
-            ) ?: throw ProfileStorageException("Cannot initialize subscriptions from an unreadable SUB_IDS index")
+            if (ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = true,
+                    rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+                ) == null
+            ) {
+                Log.e(TAG, "Cannot initialize subscriptions from an unreadable SUB_IDS index; preserving stored data")
+            }
             return
         }
-        val storedIds = subStorage.allKeys()
-            ?: throw ProfileStorageException("Cannot initialize SUB_IDS because subscription keys are unreadable")
+        val storedIds = subStorage.allKeys() ?: run {
+            Log.e(TAG, "Cannot initialize SUB_IDS because subscription keys are unreadable; preserving stored data")
+            return
+        }
         if (storedIds.isNotEmpty()) {
             requireStorageWrite(
                 mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(storedIds)),
