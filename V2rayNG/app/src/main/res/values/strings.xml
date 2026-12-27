@@ -753,4 +753,9 @@
     <string name="toast_snapshot_recovery_discarded">Recovery state and saved backups discarded</string>
     <string name="toast_snapshot_recovery_discard_failed">Could not discard recovery state; it remains protected</string>
     <string name="orphan_snapshot_recovery_description">Recovery marker has no subscription entry</string>
+    <string name="title_remove_all_recovery">Incomplete profile cleanup</string>
+    <string name="summary_remove_all_recovery">Remove-all journal state: %1$s. Retry rolls back a prepared operation or continues a committed cleanup. If the state is unknown or unreadable, automatic recovery may remain blocked; do not clear app data.</string>
+    <string name="action_retry_remove_all_recovery">Retry recovery</string>
+    <string name="toast_remove_all_recovery_completed">Pending profile cleanup recovery completed</string>
+    <string name="toast_remove_all_recovery_failed">Could not recover the pending profile cleanup; protection remains active</string>
 </resources>
