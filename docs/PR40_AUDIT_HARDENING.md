@@ -152,3 +152,6 @@ Startup now resumes deletion intents recorded by the dedicated cleanup marker in
 ### Guard all profile mutations during interrupted restore
 
 The pending-restore guard now also protects single-profile additions, server removals, bulk profile removals, raw-config updates, and startup profile migrations. These operations previously bypassed the batch replacement guard and could mutate data while a restore transaction was pinned. Migration updates are deferred rather than treated as completed; subscription deletion remains an explicit separate user intent.
+
+
+Remove-all recovery is fail-closed: if the bulk clear cannot be resumed, startup stops that cleanup pass instead of interpreting per-subscription deletion markers independently. The bulk operation now requires successful key enumeration after clearing and verifies that restore, snapshot-cleanup, legacy-migration and per-subscription server-index keys are gone before removing its durable intent marker.
