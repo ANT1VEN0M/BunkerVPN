@@ -137,3 +137,8 @@ A dedicated `BUNKER_SNAPSHOT_CLEANUP_<subscriptionId>` marker is now published b
 
 
 The cleanup marker is written before the first server-index mutation, not merely before deleting the subscription record. This closes the crash window where the indexes could be changed while no durable cleanup marker existed. If an index write fails and the subscription record remains, startup cleanup sees that record and safely skips the marker; the marker is retained for a later successful deletion or cleanup pass.
+
+
+### Interrupted subscription deletion recovery
+
+Startup now resumes deletion intents recorded by the dedicated cleanup marker instead of treating a still-present subscription record as a reason to skip cleanup. The marker stores the original server GUID list before the first index mutation, allowing a retry to finish payload cleanup even if the published server index was already emptied before process death. Restore-only markers remain a separate state and are never interpreted as deletion requests. Cleanup retries run outside the marker-enumeration lock and enter the normal locked deletion path, avoiding nested acquisition of the profile-index lock.
