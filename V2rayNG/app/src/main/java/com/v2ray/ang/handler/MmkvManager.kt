@@ -200,11 +200,21 @@ object MmkvManager {
     fun hasMalformedSnapshotCleanupMarker(): Boolean =
         getPendingSnapshotCleanupState().hasMalformedMarker
 
-    /** Removes only the exact empty-ID cleanup journal after explicit user confirmation. */
+    /**
+     * Removes only cleanup journals whose suffix is blank after explicit user confirmation.
+     * Each exact key is verified independently; journals with non-blank IDs are untouched.
+     */
     fun discardMalformedSnapshotCleanupMarker(): Boolean = withProfileIndexLock {
-        val key = KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX
-        if (!mainStorage.containsKey(key)) return@withProfileIndexLock false
-        removeMainKeyAndVerify(key, "malformed subscription cleanup marker")
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate subscription cleanup journals")
+        val malformedKeys = keys.filter { key ->
+            key.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) &&
+                key.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX).isBlank()
+        }
+        if (malformedKeys.isEmpty()) return@withProfileIndexLock false
+        malformedKeys.forEach { key ->
+            removeMainKeyAndVerify(key, "malformed subscription cleanup marker")
+        }
         true
     }
 
