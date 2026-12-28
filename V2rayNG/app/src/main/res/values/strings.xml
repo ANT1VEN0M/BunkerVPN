@@ -753,6 +753,12 @@
     <string name="toast_snapshot_recovery_discarded">Recovery state and saved backups discarded</string>
     <string name="toast_snapshot_recovery_discard_failed">Could not discard recovery state; it remains protected</string>
     <string name="orphan_snapshot_recovery_description">Recovery marker has no subscription entry</string>
+    <string name="title_pending_subscription_cleanup">Pending subscription deletion</string>
+    <string name="summary_pending_subscription_cleanup">One or more subscription deletions were interrupted. Retry resumes the journal. Profile changes remain blocked for affected subscriptions until recovery completes.</string>
+    <string name="summary_malformed_subscription_cleanup">A cleanup journal has an empty subscription ID and cannot be resumed automatically. Keep app data intact and request support.</string>
+    <string name="action_retry_subscription_cleanup">Retry subscription cleanup</string>
+    <string name="toast_subscription_cleanup_recovered">Pending subscription cleanup recovered</string>
+    <string name="toast_subscription_cleanup_pending">Some cleanup journals remain blocked; profile data was preserved</string>
     <string name="title_remove_all_recovery">Incomplete profile cleanup</string>
     <string name="summary_remove_all_recovery">Remove-all journal state: %1$s. Retry rolls back a prepared operation or continues a committed cleanup. If the state is unknown or unreadable, automatic recovery may remain blocked; do not clear app data.</string>
     <string name="action_retry_remove_all_recovery">Retry recovery</string>
