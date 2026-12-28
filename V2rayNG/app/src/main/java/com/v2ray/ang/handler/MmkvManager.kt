@@ -200,6 +200,14 @@ object MmkvManager {
     fun hasMalformedSnapshotCleanupMarker(): Boolean =
         getPendingSnapshotCleanupState().hasMalformedMarker
 
+    /** Removes only the exact empty-ID cleanup journal after explicit user confirmation. */
+    fun discardMalformedSnapshotCleanupMarker(): Boolean = withProfileIndexLock {
+        val key = KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX
+        if (!mainStorage.containsKey(key)) return@withProfileIndexLock false
+        removeMainKeyAndVerify(key, "malformed subscription cleanup marker")
+        true
+    }
+
     /** Safe, non-secret state label for the recovery UI. */
     fun getPendingRemoveAllRecoveryState(): String? = withProfileIndexLock {
         if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return@withProfileIndexLock null
