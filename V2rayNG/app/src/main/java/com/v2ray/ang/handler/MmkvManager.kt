@@ -971,13 +971,23 @@ object MmkvManager {
             if (hasPendingSnapshotRestoreLocked(normalizedId)) {
                 throw ProfileStorageException("Cannot publish a server index while snapshot recovery is pending")
             }
-            // This public path is also used for sorting/reordering. Never let a UI list
-            // produced by the permissive display decoder overwrite a corrupt stored index.
-            decodeServerListForMutationLocked(normalizedId)
+            // This public path is for sorting/reordering only. A UI list may be stale
+            // after another process imports or removes profiles; require exact membership
+            // equality so publishing an old order cannot drop or resurrect profile GUIDs.
+            val currentServerList = decodeServerListForMutationLocked(normalizedId)
+            if (!ProfileReplacement.hasSameServerIndexMembers(currentServerList, serverList)) {
+                throw ProfileStorageException(
+                    "Cannot reorder profiles because the server index membership changed; reload and retry",
+                )
+            }
             requireStorageWrite(
                 persistServerList(serverList, normalizedId),
                 "Failed to publish server index",
             )
+            val verified = decodeServerListForMutationLocked(normalizedId)
+            if (verified != serverList) {
+                throw ProfileStorageException("Published server index read-back verification failed")
+            }
         }
     }
 
