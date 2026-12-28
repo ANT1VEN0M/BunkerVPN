@@ -128,6 +128,8 @@ fun SubSettingScreen(
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
     val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
+    val pendingSnapshotCleanups by viewModel.pendingSnapshotCleanups.collectAsStateWithLifecycle()
+    val malformedSnapshotCleanupMarker by viewModel.malformedSnapshotCleanupMarker.collectAsStateWithLifecycle()
     val pendingRemoveAllRecoveryState by viewModel.pendingRemoveAllRecoveryState.collectAsStateWithLifecycle()
     val removeAllRecoveryRetryFailed by viewModel.removeAllRecoveryRetryFailed.collectAsStateWithLifecycle()
     val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
@@ -210,6 +212,44 @@ fun SubSettingScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
+            if (pendingSnapshotCleanups.isNotEmpty() || malformedSnapshotCleanupMarker) {
+                item(key = "pending-subscription-cleanup-journals") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_pending_subscription_cleanup),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(R.string.summary_pending_subscription_cleanup),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (pendingSnapshotCleanups.isNotEmpty()) {
+                            Text(
+                                text = pendingSnapshotCleanups.sorted().joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (malformedSnapshotCleanupMarker) {
+                            Text(
+                                text = stringResource(R.string.summary_malformed_subscription_cleanup),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(onClick = viewModel::retryPendingSnapshotCleanup) {
+                            Text(stringResource(R.string.action_retry_subscription_cleanup))
                         }
                     }
                     ItemDivider()
