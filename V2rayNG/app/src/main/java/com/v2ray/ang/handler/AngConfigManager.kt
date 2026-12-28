@@ -523,7 +523,7 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            LogUtil.i(AppConfig.TAG, "Updating subscription ${LogUtil.redactUrl(url)}")
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -560,7 +560,7 @@ object AngConfigManager {
                             captureUsageInfo
                         )
                     } catch (e: Exception) {
-                        LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy attempt failed for $candidateUrl", e)
+                        LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy attempt failed for ${LogUtil.redactUrl(candidateUrl)}", e)
                         ""
                     }
                 }
@@ -577,13 +577,13 @@ object AngConfigManager {
                             captureUsageInfo
                         )
                     } catch (e: Exception) {
-                        LogUtil.e(AppConfig.TAG, "Update subscription: direct attempt failed for $candidateUrl", e)
+                        LogUtil.e(AppConfig.TAG, "Update subscription: direct attempt failed for ${LogUtil.redactUrl(candidateUrl)}", e)
                         ""
                     }
                 }
 
                 if (configText.isNotEmpty()) {
-                    LogUtil.i(AppConfig.TAG, "Successfully downloaded subscription from mirror: $candidateUrl")
+                    LogUtil.i(AppConfig.TAG, "Successfully downloaded subscription from mirror: ${LogUtil.redactUrl(candidateUrl)}")
                     break
                 }
             }

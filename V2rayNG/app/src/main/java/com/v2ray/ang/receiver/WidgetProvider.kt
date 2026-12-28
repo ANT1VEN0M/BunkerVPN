@@ -98,6 +98,19 @@ class WidgetProvider : AppWidgetProvider() {
             return raw.trim()
         }
 
+        internal fun resolveWidgetActivityState(extraKey: Int): Boolean? {
+            return when (extraKey) {
+                AppConfig.MSG_STATE_RUNNING,
+                AppConfig.MSG_STATE_START_SUCCESS -> true
+
+                AppConfig.MSG_STATE_NOT_RUNNING,
+                AppConfig.MSG_STATE_START_FAILURE,
+                AppConfig.MSG_STATE_STOP_SUCCESS -> false
+
+                else -> null
+            }
+        }
+
         private fun updateWidgetUi(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -185,15 +198,13 @@ class WidgetProvider : AppWidgetProvider() {
                 val appWidgetIds = manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))
                 if (appWidgetIds.isEmpty()) return@let
 
-                when (intent.getIntExtra("key", 0)) {
-                    AppConfig.MSG_STATE_RUNNING, AppConfig.MSG_STATE_START_SUCCESS -> {
-                        updateWidgetUi(context, manager, appWidgetIds, true)
-                        startLiveTicker(context)
-                    }
-                    AppConfig.MSG_STATE_NOT_RUNNING, AppConfig.MSG_STATE_START_FAILURE, AppConfig.MSG_STATE_STOP_SUCCESS -> {
-                        stopLiveTicker(context)
-                        updateWidgetUi(context, manager, appWidgetIds, false)
-                    }
+                val runningState = resolveWidgetActivityState(intent.getIntExtra("key", 0)) ?: return@let
+                if (runningState) {
+                    updateWidgetUi(context, manager, appWidgetIds, true)
+                    startLiveTicker(context)
+                } else {
+                    stopLiveTicker(context)
+                    updateWidgetUi(context, manager, appWidgetIds, false)
                 }
             }
         }

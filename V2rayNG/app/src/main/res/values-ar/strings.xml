@@ -430,6 +430,10 @@
 
     <string name="import_subscription_success">تم استيراد الاشتراك بنجاح</string>
     <string name="import_subscription_failure">فشل استيراد الاشتراك</string>
+    <string name="external_import_title">استيراد التكوين</string>
+    <string name="external_import_message">هل تريد استيراد التكوين أو الاشتراك المشترك؟ لن يتم عرض محتواه.</string>
+    <string name="external_import_importing">جارٍ الاستيراد…</string>
+    <string name="external_import_invalid">تم رفض رابط الاستيراد</string>
     <string name="title_fragment_settings">إعدادات تجزئة الحزم (Fragment)</string>
     <string name="title_pref_fragment_packets">الحزم المراد تجزئتها</string>
     <string name="title_pref_fragment_length">طول الجزء (الحد الأدنى - الحد الأقصى)</string>

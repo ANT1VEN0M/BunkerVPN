@@ -202,7 +202,7 @@ object BunkerSpeedtestManager {
 
                         val responseCode = conn.code
                         if (responseCode !in 200..299) {
-                            LogUtil.w(AppConfig.TAG, "Speedtest endpoint ${endpoint.url} failed with HTTP $responseCode, trying next...")
+                            LogUtil.w(AppConfig.TAG, "Speedtest endpoint ${LogUtil.redactUrl(endpoint.url)} failed with HTTP $responseCode, trying next...")
                             lastError = if (responseCode == 407) "Ошибка аутентификации прокси" else "HTTP $responseCode"
                             continue
                         }
@@ -282,7 +282,7 @@ object BunkerSpeedtestManager {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    LogUtil.w(AppConfig.TAG, "Speedtest endpoint ${endpoint.url} failed: ${e.message}, trying next...")
+                    LogUtil.w(AppConfig.TAG, "Speedtest endpoint ${LogUtil.redactUrl(endpoint.url)} failed: ${e.message}, trying next...")
                     val rawMsg = e.message.orEmpty()
                     lastError = when {
                         rawMsg.contains("authenticate with proxy", ignoreCase = true) || rawMsg.contains("407") ->

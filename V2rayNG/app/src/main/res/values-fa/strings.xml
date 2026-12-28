@@ -422,6 +422,10 @@
 
     <string name="import_subscription_success">اشتراک با موفقیت وارد شد</string>
     <string name="import_subscription_failure">وارد کردن اشتراک ناموفق بود</string>
+    <string name="external_import_title">وارد کردن پیکربندی</string>
+    <string name="external_import_message">پیکربندی یا اشتراک ارسال‌شده وارد شود؟ محتوای آن نمایش داده نمی‌شود.</string>
+    <string name="external_import_importing">در حال وارد کردن…</string>
+    <string name="external_import_invalid">پیوند ورود رد شد</string>
     <string name="title_fragment_settings">تنظیمات قطعه‌بندی بسته‌ها (Fragment)</string>
     <string name="title_pref_fragment_packets">بسته‌های مورد قطعه‌بندی (Fragment)</string>
     <string name="title_pref_fragment_length">طول قطعه (حداقل-حداکثر)</string>

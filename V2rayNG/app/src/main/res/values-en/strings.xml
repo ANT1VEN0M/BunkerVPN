@@ -430,6 +430,10 @@
 
     <string name="import_subscription_success">Subscription imported successfully</string>
     <string name="import_subscription_failure">Import subscription failed</string>
+    <string name="external_import_title">Import configuration</string>
+    <string name="external_import_message">Import the shared configuration or subscription? Its contents will not be displayed.</string>
+    <string name="external_import_importing">Importing…</string>
+    <string name="external_import_invalid">Import link rejected</string>
     <string name="title_fragment_settings">Fragment Settings</string>
     <string name="title_pref_fragment_packets">Fragment Packets</string>
     <string name="title_pref_fragment_length">Fragment Length (min-max)</string>

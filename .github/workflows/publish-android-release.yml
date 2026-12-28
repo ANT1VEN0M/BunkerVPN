@@ -23,14 +23,17 @@ jobs:
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
+          persist-credentials: false
 
       - name: Validate release tag
+        env:
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
-          TARGET_TAG="${{ inputs.release_tag }}"
+          TARGET_TAG="$RELEASE_TAG_INPUT"
           TARGET_VERSION="${TARGET_TAG#v}"
           if [ "$TARGET_VERSION" != "$VERSION" ]; then
             echo "::error::Release tag $TARGET_TAG does not match app versionName $VERSION"
@@ -38,8 +41,15 @@ jobs:
           fi
           echo "Publishing BunkerVPN v$VERSION from build run $SOURCE_RUN_ID"
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'build-tools;37.0.0'
+
       - name: Download signed arm64 APK
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: BunkerVPN-arm64-v8a
           path: downloaded/arm64
@@ -47,7 +57,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download signed universal APK
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: BunkerVPN-universal
           path: downloaded/universal
@@ -63,6 +73,23 @@ jobs:
           test -s dist/BunkerVPN-universal.apk
           ls -lh dist
 
+      - name: Verify release APK signing certificates
+        run: |
+          EXPECTED_CERT_SHA256="04bdb1906a44377383c47c479a83f577c8be5de78cba94db43f21a1f59813727"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          for apk in dist/BunkerVPN-arm64-v8a.apk dist/BunkerVPN-universal.apk; do
+            test -s "$apk"
+            "$APKSIGNER" verify --verbose "$apk"
+            CERTS="$("$APKSIGNER" verify --print-certs "$apk")"
+            ACTUAL="$(printf '%s\n' "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1 | tr '[:lower:]' '[:upper:]')"
+            EXPECTED="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "::error::Unexpected signing certificate for $apk: $ACTUAL"
+              exit 1
+            fi
+            echo "$apk certificate SHA-256: $ACTUAL"
+          done
+
       - name: Prepare release body
         run: |
           VERSION=$(grep -oE 'versionName = "[^"]+"' V2rayNG/app/build.gradle.kts | cut -d '"' -f 2)
@@ -74,7 +101,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           tag_name: ${{ inputs.release_tag }}
           target_commitish: main

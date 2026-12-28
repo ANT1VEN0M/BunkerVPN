@@ -422,6 +422,10 @@
 
     <string name="import_subscription_success">Abunəlik uğurla idxal edildi</string>
     <string name="import_subscription_failure">Abunəlik idxalı uğursuz oldu</string>
+    <string name="external_import_title">Konfiqurasiyanı idxal et</string>
+    <string name="external_import_message">Paylaşılan konfiqurasiya və ya abunəlik idxal edilsin? Məzmunu göstərilməyəcək.</string>
+    <string name="external_import_importing">İdxal edilir…</string>
+    <string name="external_import_invalid">İdxal linki rədd edildi</string>
     <string name="title_fragment_settings">Fraqment Tənzimləmələri</string>
     <string name="title_pref_fragment_packets">Fraqment Paketləri</string>
     <string name="title_pref_fragment_length">Fraqment Uzunluğu (min-maks)</string>

@@ -15,6 +15,7 @@ import com.tencent.mmkv.MMKVRecoverStrategic
 import com.v2ray.ang.AppConfig.DEFAULT_SUBSCRIPTION_ID
 import com.v2ray.ang.AppConfig.PREF_IS_BOOTED
 import com.v2ray.ang.AppConfig.PREF_ROUTING_RULESET
+import com.v2ray.ang.AppConfig.PREF_TASKER_TOKEN
 import com.v2ray.ang.AppConfig.TAG
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.entities.AssetUrlCache
@@ -27,6 +28,7 @@ import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.WebDavConfig
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
+import java.security.SecureRandom
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -958,6 +960,35 @@ object MmkvManager {
      */
     fun decodeSettingsStringSet(key: String): MutableSet<String>? {
         return settingsStorage.decodeStringSet(key)
+    }
+
+    /**
+     * Returns the per-install Tasker callback token, if it has already been created.
+     */
+    fun getTaskerToken(): String? {
+        return settingsStorage.decodeString(PREF_TASKER_TOKEN)?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Returns the per-install Tasker callback token, creating it on first trusted use.
+     */
+    @Synchronized
+    fun getOrCreateTaskerToken(): String {
+        val existing = getTaskerToken()
+        if (existing != null) return existing
+
+        val random = ByteArray(32)
+        SecureRandom().nextBytes(random)
+        val hex = CharArray(random.size * 2)
+        val digits = "0123456789abcdef"
+        for (index in random.indices) {
+            val value = random[index].toInt() and 0xFF
+            hex[index * 2] = digits[value ushr 4]
+            hex[index * 2 + 1] = digits[value and 0x0F]
+        }
+        val token = String(hex)
+        settingsStorage.encode(PREF_TASKER_TOKEN, token)
+        return token
     }
 
 
