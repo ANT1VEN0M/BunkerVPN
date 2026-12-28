@@ -158,19 +158,23 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun retryPendingSnapshotCleanup() {
         launchLoading {
-            val remaining = withContext(Dispatchers.IO) {
-                MmkvManager.cleanupOrphanedSubscriptionSnapshots()
-                MmkvManager.getPendingSnapshotCleanupIds()
-            }
-            val malformed = withContext(Dispatchers.IO) {
-                MmkvManager.hasMalformedSnapshotCleanupMarker()
-            }
-            if (remaining.isEmpty() && !malformed) {
-                toastSuccess(R.string.toast_subscription_cleanup_recovered)
-            } else {
+            try {
+                val state = withContext(Dispatchers.IO) {
+                    MmkvManager.cleanupOrphanedSubscriptionSnapshots()
+                    MmkvManager.getPendingSnapshotCleanupIds() to
+                        MmkvManager.hasMalformedSnapshotCleanupMarker()
+                }
+                if (state.first.isEmpty() && !state.second) {
+                    toastSuccess(R.string.toast_subscription_cleanup_recovered)
+                } else {
+                    toastError(R.string.toast_subscription_cleanup_pending)
+                }
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to retry subscription cleanup recovery", error)
                 toastError(R.string.toast_subscription_cleanup_pending)
+            } finally {
+                reload()
             }
-            reload()
         }
     }
 
