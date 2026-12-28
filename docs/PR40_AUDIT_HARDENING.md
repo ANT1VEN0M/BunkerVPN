@@ -275,9 +275,11 @@ containing blank or duplicate GUIDs, including lists supplied by reorder/import 
 
 Subscription metadata creation and update now also respect the global recovery barrier.
 Recovery-marker removal is verified by reading key presence back; the primary restore or
-cleanup marker is removed last. Startup rollback accepts the legacy boolean cleanup marker
-only when it decodes to true and the still-present index contains a recoverable non-empty GUID
-list. It does not claim to reconstruct GUIDs from an already-cleared legacy index.
+cleanup marker is removed last. Startup rollback accepts the legacy boolean cleanup marker only when it decodes to true.
+If its index is already empty, it scans readable profile payloads under the profile-index lock
+and reconstructs only GUIDs whose `subscriptionId` exactly matches the target subscription.
+Any unreadable payload makes ownership uncertain, so recovery aborts and preserves the marker
+and payloads rather than guessing.
 
 The subscriptions screen exposes the remove-all journal state and a guarded retry action.
 The retry API requires a marker to still exist, so it cannot accidentally start a new remove-all.
@@ -313,3 +315,12 @@ definitions and URLs. The global barrier is removed last and only after every re
 key has been read back as empty/absent. If the process dies or any read-back fails, the marker
 remains and the action can be retried. This is a deliberate full-profile deletion, not a
 payload-preserving recovery.
+
+
+### Follow-up: subscription cleanup and orphan safety
+
+Orphan-profile cleanup now refuses to run while **any** per-subscription cleanup journal exists,
+because an empty index may be an intermediate deletion phase rather than proof that its payloads
+are orphaned. It also fails closed if key enumeration is unavailable or a malformed
+`SUB_SERVERS_` key has an empty subscription suffix. Ownership-sensitive cross-group reads
+apply the same malformed-key guard.
