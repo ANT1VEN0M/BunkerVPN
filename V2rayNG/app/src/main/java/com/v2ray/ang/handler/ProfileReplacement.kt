@@ -17,6 +17,13 @@ internal object ProfileReplacement {
     fun isValidServerIndex(serverIds: List<String>): Boolean =
         serverIds.none { it.isBlank() } && serverIds.distinct().size == serverIds.size
 
+    /** Reordering may change positions, but must never add or drop profile ownership. */
+    fun hasSameServerIndexMembers(current: List<String>, candidate: List<String>): Boolean =
+        isValidServerIndex(current) &&
+            isValidServerIndex(candidate) &&
+            current.size == candidate.size &&
+            current.toSet() == candidate.toSet()
+
     /**
      * Reads an existing subscription index without treating a corrupt index as an empty list.
      * A missing key is a new subscription; a present but unreadable key must fail closed.
