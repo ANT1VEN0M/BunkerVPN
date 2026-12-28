@@ -199,6 +199,18 @@ object MmkvManager {
             val keys = mainStorage.allKeys()
                 ?: throw ProfileStorageException("Cannot enumerate storage keys for emergency recovery")
 
+            // An emergency wipe is an explicit user-authorized destructive decision.
+            // Publish COMMITTED before touching any payload store so a process death can
+            // never make startup interpret the partially wiped state as PREPARED and restore
+            // indexes that now point to deleted payloads.
+            requireStorageWrite(
+                mainStorage.encode(KEY_REMOVE_ALL_PENDING, "COMMITTED"),
+                "Failed to commit emergency remove-all intent",
+            )
+            if (mainStorage.decodeString(KEY_REMOVE_ALL_PENDING) != "COMMITTED") {
+                throw ProfileStorageException("Emergency remove-all COMMITTED marker read-back failed")
+            }
+
             // Complete the destructive intent idempotently. Never remove the journal until
             // every payload store and every profile index/cleanup marker has been verified.
             profileFullStorage.clearAll()
@@ -1859,9 +1871,12 @@ object MmkvManager {
         try {
             val markerKeys = mainStorage.allKeys()
                 ?: throw ProfileStorageException("Cannot inspect restore markers before orphan cleanup")
-            if (KEY_REMOVE_ALL_PENDING in markerKeys || markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
-                    !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }) {
-                Log.w(TAG, "Orphan profile cleanup is blocked while snapshot recovery is pending")
+            if (KEY_REMOVE_ALL_PENDING in markerKeys ||
+                markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) } ||
+                markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
+                    !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }
+            ) {
+                Log.w(TAG, "Orphan profile cleanup is blocked while subscription recovery is pending")
                 return@synchronized null
             }
             val indexedServersBySubscription = mainStorage.allKeys().orEmpty()
