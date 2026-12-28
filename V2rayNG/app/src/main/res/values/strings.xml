@@ -762,6 +762,8 @@
     <string name="action_force_complete_remove_all_recovery">Delete all profiles and unlock</string>
     <string name="title_force_remove_all_recovery">Permanently delete all saved profiles?</string>
     <string name="confirm_force_remove_all_recovery">This emergency action deletes every saved server profile, raw configuration, ping metadata and encrypted snapshot to clear the damaged recovery journal. Subscription entries and their URLs are kept. This cannot be undone.</string>
+    <string name="warning_retry_remove_all_recovery_first">Try “Retry recovery” first. If the journal is valid, the app may restore the original indexes without deleting profiles.</string>
+    <string name="label_acknowledge_force_remove_all_recovery">I understand that all saved profiles and backups will be permanently deleted.</string>
     <string name="toast_remove_all_emergency_completed">All saved profiles were deleted and recovery protection was cleared</string>
     <string name="toast_remove_all_emergency_failed">Emergency cleanup failed; recovery protection remains active</string>
 </resources>
