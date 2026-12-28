@@ -755,6 +755,7 @@
     <string name="orphan_snapshot_recovery_description">Маркер восстановления остался без записи подписки</string>
     <string name="title_pending_subscription_cleanup">Незавершённое удаление подписки</string>
     <string name="summary_pending_subscription_cleanup">Удаление одной или нескольких подписок было прервано. Повтор продолжит операцию по журналу. Изменения профилей затронутых подписок заблокированы до завершения восстановления.</string>
+    <string name="summary_subscription_cleanup_unreadable">Не удалось прочитать состояние журнала очистки. Данные профилей не изменялись.</string>
     <string name="summary_malformed_subscription_cleanup">У журнала очистки пустой ID подписки, поэтому автоматически продолжить операцию нельзя. Не очищайте данные приложения и обратитесь за помощью.</string>
     <string name="action_retry_subscription_cleanup">Повторить очистку подписок</string>
     <string name="toast_subscription_cleanup_recovered">Незавершённая очистка подписок восстановлена</string>
