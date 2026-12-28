@@ -131,6 +131,24 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `pending cleanup markers block orphan classification`() {
+        assertEquals(
+            true,
+            ProfileReplacement.hasPendingSubscriptionCleanup(
+                listOf("BUNKER_SNAPSHOT_CLEANUP_sub1"),
+                "BUNKER_SNAPSHOT_CLEANUP_",
+            ),
+        )
+        assertEquals(
+            false,
+            ProfileReplacement.hasPendingSubscriptionCleanup(
+                listOf("BUNKER_SNAPSHOT_RESTORE_sub1"),
+                "BUNKER_SNAPSHOT_CLEANUP_",
+            ),
+        )
+    }
+
+    @Test
     fun `detects malformed server index keys with an empty subscription id`() {
         assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_sub1"), "SUB_SERVERS_"))
         assertEquals(true, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_", "SUB_SERVERS_sub1"), "SUB_SERVERS_"))
