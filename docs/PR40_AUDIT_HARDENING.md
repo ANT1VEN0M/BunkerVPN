@@ -381,3 +381,16 @@ Validation note: the follow-up changes above require a fresh exact-HEAD CI run; 
 - Added an explicitly confirmed recovery action for the malformed empty-ID subscription cleanup journal. It removes only the exact `BUNKER_SNAPSHOT_CLEANUP_` key under the profile-index lock and verifies that key is absent.
 - The action does not delete profile payloads, subscription records, indexes, or snapshots. The confirmation warns that any original GUID list held only by the malformed journal is irrecoverable after discarding it, and leftover profiles may need manual review.
 - This targeted action does not resolve the Backup/Restore HIGH finding. Whole-MMKV backup/restore remains unsafe until cross-process writer quiescence, durable safety backup/rollback, and Android instrumentation prove crash consistency.
+
+## Follow-up from independent audit of HEAD e5e8efc
+
+The malformed cleanup-journal escape hatch now catches storage-removal failures in the ViewModel, preserves coroutine cancellation, logs the underlying exception, reports failure to the user, and reloads the recovery state in a `finally` block.
+
+The discard operation now enumerates the exact keys under the profile-index lock and removes only keys whose suffix after `BUNKER_SNAPSHOT_CLEANUP_` is blank (including whitespace-only suffixes). Each exact key is removed with read-back verification. Journals with non-blank subscription IDs are untouched. EN/RU guidance now describes the whitespace-only case and the data that remains preserved.
+
+Still unresolved:
+- HIGH: Backup/Restore has no cross-process write quiescence, durable restore journal, complete verification, or rollback after partial native MMKV restore.
+- LOW: legacy recovery still omits unreadable payloads from its reconstructed GUID list without surfacing a skipped count. The undecodable payloads remain protected from deletion, but can become undiscoverable through the recovered subscription index.
+- Android instrumentation remains absent; CI compile success does not validate MMKV multi-process contention or process-kill recovery.
+
+Do not merge until the Backup/Restore protocol and platform-level recovery tests are addressed.
