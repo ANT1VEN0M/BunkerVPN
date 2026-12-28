@@ -182,15 +182,23 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun discardMalformedSnapshotCleanupMarker() {
         launchLoading {
-            val discarded = withContext(Dispatchers.IO) {
-                MmkvManager.discardMalformedSnapshotCleanupMarker()
-            }
-            if (discarded) {
-                toastSuccess(R.string.toast_malformed_cleanup_marker_discarded)
-            } else {
+            try {
+                val discarded = withContext(Dispatchers.IO) {
+                    MmkvManager.discardMalformedSnapshotCleanupMarker()
+                }
+                if (discarded) {
+                    toastSuccess(R.string.toast_malformed_cleanup_marker_discarded)
+                } else {
+                    toastError(R.string.toast_malformed_cleanup_marker_discard_failed)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to discard malformed subscription cleanup marker", error)
                 toastError(R.string.toast_malformed_cleanup_marker_discard_failed)
+            } finally {
+                reload()
             }
-            reload()
         }
     }
 
