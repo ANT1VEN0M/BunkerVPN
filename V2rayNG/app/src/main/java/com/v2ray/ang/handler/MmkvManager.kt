@@ -164,6 +164,27 @@ object MmkvManager {
         mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)
     }
 
+    /** Pending subscription-deletion journals, including orphaned subscription IDs. */
+    fun getPendingSnapshotCleanupIds(): Set<String> = withProfileIndexLock {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate subscription cleanup journals")
+        keys.asSequence()
+            .filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+            .map { it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    }
+
+    /** A cleanup marker without an ID is malformed and cannot be retried automatically. */
+    fun hasMalformedSnapshotCleanupMarker(): Boolean = withProfileIndexLock {
+        val keys = mainStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate subscription cleanup journals")
+        keys.any {
+            it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) &&
+                it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX).isBlank()
+        }
+    }
+
     /** Safe, non-secret state label for the recovery UI. */
     fun getPendingRemoveAllRecoveryState(): String? = withProfileIndexLock {
         if (!mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return@withProfileIndexLock null
