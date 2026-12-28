@@ -342,3 +342,23 @@ Pure JVM tests cover malformed empty-suffix keys, cleanup-marker detection, and 
 ### Validation gate after the latest remediation
 
 The source-level fixes above are present on the PR head, but this PR remains **Draft / NOT READY** until CI completes on the exact current head and the Android instrumentation matrix is run. In particular, pure JVM tests cannot prove MMKV multi-process locking, crash consistency, or Android Keystore behavior. Do not treat the emergency recovery path as a substitute for preserving a device backup before testing.
+
+
+## Follow-up after independent audit of PR #45 (2026-12-28)
+
+The independent read-only audit identified a test compilation failure and additional recovery/concurrency gaps. The following follow-up changes were applied on the PR #45 head branch:
+
+- Fixed malformed Kotlin JSON test literals by using raw strings and added wrong-typed JSON cases (number, boolean, null).
+- Changed strict index decoding to parse a JSON array and require every entry to be a JSON string; Gson's scalar-to-string coercion is no longer accepted.
+- Startup remove-all recovery now calls `removeAllServer(recoveryOnly = true)` after observing a pending marker. If another process already completed recovery and removed the marker, a stale observer cannot start a fresh destructive remove-all.
+- Profile mutations for a subscription now fail closed while that subscription's cleanup journal is pending. The subscription-deletion retry path explicitly permits its own cleanup journal while continuing to respect global remove-all/restore barriers.
+- Legacy cleanup reconstruction skips undecodable profile payloads instead of treating them as deletion candidates. Such payloads are not added to the recovered deletion list and remain protected by the orphan cleaner's undecodable-payload handling.
+- Public server-index reorder writes now require exact membership equality with the current index, then read the written index back. A stale UI order cannot silently drop or resurrect profile GUIDs.
+- Profile replacement now reads the published index back and verifies it before deleting replaced payloads.
+
+Remaining audit items are not claimed as resolved by these changes:
+
+- Backup/restore still needs a process-safe transaction design; a simple preflight marker check is insufficient to close the race with other app processes.
+- Recovery-marker visibility in the UI and malformed empty-suffix marker handling need explicit UX/recovery treatment.
+- The full Android instrumentation matrix (MMKV multi-process locking, process-kill boundaries, Keystore concurrency, and backup/restore races) remains required. JVM tests and APK compilation do not prove these platform behaviours.
+- CI must pass on the final exact PR head, not merely on an earlier source commit.
