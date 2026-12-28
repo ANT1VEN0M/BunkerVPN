@@ -757,6 +757,11 @@
     <string name="summary_pending_subscription_cleanup">One or more subscription deletions were interrupted. Retry resumes the journal. Profile changes remain blocked for affected subscriptions until recovery completes.</string>
     <string name="summary_subscription_cleanup_unreadable">Cleanup journal state could not be read. Profile data has not been changed.</string>
     <string name="summary_malformed_subscription_cleanup">A cleanup journal has an empty subscription ID and cannot be resumed automatically. Keep app data intact and request support.</string>
+    <string name="title_discard_malformed_cleanup_marker">Discard malformed cleanup journal</string>
+    <string name="confirm_discard_malformed_cleanup_marker">This removes only the empty-ID cleanup journal. No profile payloads, subscription records, indexes, or snapshots are deleted. The journal may have contained the original server IDs, which cannot be recovered after this action. Any leftover profiles may need manual review.</string>
+    <string name="action_discard_malformed_cleanup_marker">Discard journal only</string>
+    <string name="toast_malformed_cleanup_marker_discarded">Malformed cleanup journal discarded; profile data was preserved</string>
+    <string name="toast_malformed_cleanup_marker_discard_failed">Could not discard malformed cleanup journal</string>
     <string name="action_retry_subscription_cleanup">Retry subscription cleanup</string>
     <string name="toast_subscription_cleanup_recovered">Pending subscription cleanup recovered</string>
     <string name="toast_subscription_cleanup_pending">Some cleanup journals remain blocked; profile data was preserved</string>
