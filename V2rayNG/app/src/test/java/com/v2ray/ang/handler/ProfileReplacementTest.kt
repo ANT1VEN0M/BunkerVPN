@@ -163,9 +163,11 @@ class ProfileReplacementTest {
         assertNull(ProfileReplacement.decodeExistingServerIndex(true, ""))
         assertNull(ProfileReplacement.decodeExistingServerIndex(true, "{broken"))
         assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[1,2]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[true]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[null]"))
         assertNull(ProfileReplacement.decodeExistingServerIndex(true, """["one","one"]"""))
         assertNull(ProfileReplacement.decodeExistingServerIndex(true, """["one",""]"""))
-        assertEquals(listOf("one", "two"), ProfileReplacement.decodeExistingServerIndex(true, "[\\"one\\",\\"two\\"]"))
+        assertEquals(listOf("one", "two"), ProfileReplacement.decodeExistingServerIndex(true, """["one","two"]"""))
     }
 
     @Test
