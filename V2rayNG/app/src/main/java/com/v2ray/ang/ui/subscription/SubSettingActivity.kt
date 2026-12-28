@@ -130,6 +130,7 @@ fun SubSettingScreen(
     val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
     val pendingSnapshotCleanups by viewModel.pendingSnapshotCleanups.collectAsStateWithLifecycle()
     val malformedSnapshotCleanupMarker by viewModel.malformedSnapshotCleanupMarker.collectAsStateWithLifecycle()
+    val snapshotCleanupStateUnreadable by viewModel.snapshotCleanupStateUnreadable.collectAsStateWithLifecycle()
     val pendingRemoveAllRecoveryState by viewModel.pendingRemoveAllRecoveryState.collectAsStateWithLifecycle()
     val removeAllRecoveryRetryFailed by viewModel.removeAllRecoveryRetryFailed.collectAsStateWithLifecycle()
     val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
@@ -234,21 +235,30 @@ fun SubSettingScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (pendingSnapshotCleanups.isNotEmpty()) {
+                        if (snapshotCleanupStateUnreadable) {
+                            Text(
+                                text = stringResource(R.string.summary_subscription_cleanup_unreadable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (pendingSnapshotCleanups.isNotEmpty()) {
                             Text(
                                 text = pendingSnapshotCleanups.sorted().joinToString(", "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (malformedSnapshotCleanupMarker) {
+                        if (malformedSnapshotCleanupMarker && !snapshotCleanupStateUnreadable) {
                             Text(
                                 text = stringResource(R.string.summary_malformed_subscription_cleanup),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        TextButton(onClick = viewModel::retryPendingSnapshotCleanup) {
+                        TextButton(
+                            onClick = viewModel::retryPendingSnapshotCleanup,
+                            enabled = !isLoading,
+                        ) {
                             Text(stringResource(R.string.action_retry_subscription_cleanup))
                         }
                     }
