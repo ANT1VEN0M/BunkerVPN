@@ -277,7 +277,7 @@ object MmkvManager {
         }
         if (ProfileReplacement.shouldResumeRemoveAll(removeAllState.first, removeAllState.second)) {
             try {
-                removeAllServer()
+                removeAllServer(recoveryOnly = true)
             } catch (error: Throwable) {
                 Log.w(TAG, "Committed remove-all remains pending; cleanup is deferred", error)
                 return 0
@@ -287,7 +287,7 @@ object MmkvManager {
                 // PREPARED means indexes may be partially cleared, but payload deletion was
                 // never committed. removeAllServer() restores the durable index backups.
                 try {
-                    removeAllServer()
+                    removeAllServer(recoveryOnly = true)
                 } catch (error: Throwable) {
                     Log.w(TAG, "Prepared remove-all rollback remains pending", error)
                     return 0
