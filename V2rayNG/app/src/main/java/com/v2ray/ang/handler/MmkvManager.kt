@@ -1956,7 +1956,10 @@ object MmkvManager {
     }
 
     /** Must be called while holding the profile-index lock. */
-    private fun hasPendingSnapshotRestoreLocked(subscriptionId: String): Boolean {
+    private fun hasPendingSnapshotRestoreLocked(
+        subscriptionId: String,
+        allowPendingSubscriptionCleanup: Boolean = false,
+    ): Boolean {
         if (mainStorage.containsKey(KEY_REMOVE_ALL_PENDING)) return true
         // Some callers update metadata by GUID and may not be able to resolve ownership
         // while a restore is between index phases. During recovery, block mutations globally
@@ -1967,7 +1970,12 @@ object MmkvManager {
             it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
                 !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED")
         }
-        return anyRestorePending || hasPendingSnapshotRestoreMarkerLocked(subscriptionId)
+        val normalizedId = getSubscriptionId(subscriptionId)
+        val cleanupPending = normalizedId != DEFAULT_SUBSCRIPTION_ID &&
+            mainStorage.containsKey(snapshotCleanupMarkerKey(normalizedId))
+        return anyRestorePending ||
+            (!allowPendingSubscriptionCleanup && cleanupPending) ||
+            hasPendingSnapshotRestoreMarkerLocked(normalizedId)
     }
 
     /** Marker-only query used by the recovery UI; global clear is not a per-subscription restore. */
@@ -2035,8 +2043,8 @@ object MmkvManager {
      */
     /**
      * Reconstructs a legacy subscription's GUID list only from readable payloads that
-     * explicitly name that subscription. Any unreadable payload makes ownership uncertain,
-     * so preserve the cleanup marker and abort instead of guessing or deleting data.
+     * explicitly name that subscription. Unreadable payloads are deliberately omitted: they
+     * are not authorized for deletion and the orphan cleaner preserves undecodable payloads.
      * Caller must hold the profile-index lock.
      */
     private fun recoverLegacySubscriptionServerListLocked(subscriptionId: String): List<String> {
@@ -2044,8 +2052,7 @@ object MmkvManager {
             ?: throw ProfileStorageException("Cannot enumerate profile payloads for legacy subscription recovery")
         val owned = mutableListOf<String>()
         profileIds.forEach { guid ->
-            val profile = decodeServerConfig(guid)
-                ?: throw ProfileStorageException("Cannot determine ownership of unreadable profile payload $guid")
+            val profile = decodeServerConfig(guid) ?: return@forEach
             if (getSubscriptionId(profile.subscriptionId) == subscriptionId) {
                 owned.add(guid)
             }
@@ -2068,7 +2075,7 @@ object MmkvManager {
                 !otherRestorePending &&
                 mainStorage.containsKey(cleanupMarkerKey) &&
                 !subStorage.containsKey(normalizedId)
-            if (hasPendingSnapshotRestoreLocked(normalizedId) && !deletionAlreadyCommitted) {
+            if (hasPendingSnapshotRestoreLocked(normalizedId, allowPendingSubscriptionCleanup = true) && !deletionAlreadyCommitted) {
                 throw ProfileStorageException("Cannot remove a subscription while profile recovery is pending")
             }
 
