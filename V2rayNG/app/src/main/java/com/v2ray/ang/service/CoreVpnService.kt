@@ -87,14 +87,36 @@ class CoreVpnService : VpnService(), ServiceControl {
             return START_NOT_STICKY
         }
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
-        if (!setupVpnService()) {
-            unlockStart()
-            // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
-            stopSelf()
+        try {
+            if (!setupVpnService()) {
+                unlockStart()
+                // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            startService()
+            return START_STICKY
+        } catch (e: Exception) {
+            // A failure while configuring the TUN interface, starting tun2socks, or
+            // starting optional services must not leave the start lock permanently held.
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Startup failed unexpectedly", e)
+            try {
+                stopAllService()
+            } catch (cleanupError: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Startup cleanup failed", cleanupError)
+                try {
+                    if (::mInterface.isInitialized) {
+                        mInterface.close()
+                    }
+                } catch (closeError: Exception) {
+                    LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close VPN interface after startup error", closeError)
+                }
+            } finally {
+                unlockStart()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
-        startService()
-        return START_STICKY
     }
 
     override fun getService(): Service {
