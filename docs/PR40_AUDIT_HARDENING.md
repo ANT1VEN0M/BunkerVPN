@@ -324,3 +324,16 @@ because an empty index may be an intermediate deletion phase rather than proof t
 are orphaned. It also fails closed if key enumeration is unavailable or a malformed
 `SUB_SERVERS_` key has an empty subscription suffix. Ownership-sensitive cross-group reads
 apply the same malformed-key guard.
+
+
+### Follow-up remediation — emergency remove-all and orphan cleanup barriers
+
+The emergency recovery action now changes the durable remove-all journal to `COMMITTED` and verifies the value before clearing any profile payload store. If the process stops after that point, startup resumes the destructive operation instead of treating the journal as `PREPARED` and restoring indexes that reference deleted payloads. The emergency action remains explicitly destructive and requires a separate acknowledgement in the UI; the dialog tells the user to retry normal recovery first.
+
+Orphan-profile cleanup now refuses to classify or delete payloads while any subscription cleanup journal exists. It also fails closed when a malformed `SUB_SERVERS_` key has an empty subscription suffix, or when profile payload key enumeration is unavailable. The same malformed-index check is used by cross-subscription ownership lookup. These guards prevent a pending subscription deletion from losing the payloads needed by its rollback journal.
+
+Legacy boolean cleanup recovery now attempts to reconstruct the original GUID set only from readable profile payloads whose embedded subscription ID exactly matches the subscription being recovered. If any payload cannot be decoded, recovery aborts and preserves the marker and payloads rather than guessing ownership. This is a conservative fallback; it still needs real MMKV upgrade/process-kill tests.
+
+The public server-index persistence helper rejects blank and duplicate GUIDs. The public reorder/update path performs strict decoding of the currently stored index before publishing a new list, so a present but malformed index is not treated as an empty bucket.
+
+Pure JVM tests cover malformed empty-suffix keys, cleanup-marker detection, and invalid index values. These tests do not establish native MMKV behavior. Android instrumentation remains required for multi-process visibility, actual corruption/CRC recovery, process termination during emergency wipe and subscription deletion, and Keystore access.
