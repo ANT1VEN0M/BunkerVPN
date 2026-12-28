@@ -753,6 +753,12 @@
     <string name="toast_snapshot_recovery_discarded">Состояние восстановления и резервные копии удалены</string>
     <string name="toast_snapshot_recovery_discard_failed">Не удалось сбросить восстановление; защита сохранена</string>
     <string name="orphan_snapshot_recovery_description">Маркер восстановления остался без записи подписки</string>
+    <string name="title_pending_subscription_cleanup">Незавершённое удаление подписки</string>
+    <string name="summary_pending_subscription_cleanup">Удаление одной или нескольких подписок было прервано. Повтор продолжит операцию по журналу. Изменения профилей затронутых подписок заблокированы до завершения восстановления.</string>
+    <string name="summary_malformed_subscription_cleanup">У журнала очистки пустой ID подписки, поэтому автоматически продолжить операцию нельзя. Не очищайте данные приложения и обратитесь за помощью.</string>
+    <string name="action_retry_subscription_cleanup">Повторить очистку подписок</string>
+    <string name="toast_subscription_cleanup_recovered">Незавершённая очистка подписок восстановлена</string>
+    <string name="toast_subscription_cleanup_pending">Часть журналов очистки всё ещё заблокирована; данные профилей сохранены</string>
     <string name="title_remove_all_recovery">Незавершённая очистка профилей</string>
     <string name="summary_remove_all_recovery">Состояние журнала удаления: %1$s. Повтор запускает откат подготовленной операции или продолжает подтверждённую очистку. При неизвестном или повреждённом состоянии автоматическое восстановление может быть заблокировано. Не очищайте данные приложения.</string>
     <string name="action_retry_remove_all_recovery">Повторить восстановление</string>
