@@ -798,7 +798,7 @@ object MmkvManager {
         // Include orphaned SUB_SERVERS_* indexes as well as IDs listed in SUB_IDS.
         // An orphaned index can still own a shared payload and must prevent its deletion.
         val allKeys = mainStorage.allKeys() ?: return null
-        if (ProfileReplacement.hasEmptyServerIndexId(allKeys, KEY_SUB_SERVER_PREFIX)) return null
+        if (ProfileReplacement.hasEmptyServerIndexId(allKeys.asList(), KEY_SUB_SERVER_PREFIX)) return null
         val indexedIds = allKeys
             .filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
             .map { it.removePrefix(KEY_SUB_SERVER_PREFIX) }
@@ -1914,7 +1914,7 @@ object MmkvManager {
     private fun subscriptionIdsForServerLocked(guid: String): Set<String> {
         val keys = mainStorage.allKeys()
             ?: throw ProfileStorageException("Cannot enumerate profile owners while storage keys are unreadable")
-        if (ProfileReplacement.hasEmptyServerIndexId(keys, KEY_SUB_SERVER_PREFIX)) {
+        if (ProfileReplacement.hasEmptyServerIndexId(keys.asList(), KEY_SUB_SERVER_PREFIX)) {
             throw ProfileStorageException("Cannot resolve profile ownership because a server index has an empty subscription ID")
         }
         val owners = linkedSetOf<String>()
