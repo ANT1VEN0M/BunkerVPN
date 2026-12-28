@@ -374,3 +374,10 @@ Remaining audit items are not claimed as resolved by these changes:
 Still unresolved: Backup/Restore uses whole-MMKV backup/restore APIs outside a process-wide quiescence protocol. A marker check or the current profile-index lock alone cannot make file replacement safe while other app processes or writers remain active. This remains a HIGH finding. Do not treat this PR as merge-ready until a defensible cross-process quiescence/rollback design and Android instrumentation tests exist. The proposed process-list check alone is not sufficient proof that all writers have stopped.
 
 Validation note: the follow-up changes above require a fresh exact-HEAD CI run; cancelled runs for intermediate commits are not validation evidence.
+
+
+### Follow-up from independent audit of HEAD 12b35768
+
+- Added an explicitly confirmed recovery action for the malformed empty-ID subscription cleanup journal. It removes only the exact `BUNKER_SNAPSHOT_CLEANUP_` key under the profile-index lock and verifies that key is absent.
+- The action does not delete profile payloads, subscription records, indexes, or snapshots. The confirmation warns that any original GUID list held only by the malformed journal is irrecoverable after discarding it, and leftover profiles may need manual review.
+- This targeted action does not resolve the Backup/Restore HIGH finding. Whole-MMKV backup/restore remains unsafe until cross-process writer quiescence, durable safety backup/rollback, and Android instrumentation prove crash consistency.
