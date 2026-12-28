@@ -1312,6 +1312,12 @@ object MmkvManager {
                 persistServerList(serverList, subscriptionId),
                 "Failed to publish profile index",
             )
+            val publishedServerList = decodeServerListForMutationLocked(normalizedSubscriptionId)
+            if (publishedServerList != serverList) {
+                throw ProfileStorageException(
+                    "Published profile index did not match the replacement batch; payload cleanup was skipped",
+                )
+            }
             replacementSelection?.let { guid ->
                 requireStorageWrite(
                     mainStorage.encode(KEY_SELECTED_SERVER, guid),
