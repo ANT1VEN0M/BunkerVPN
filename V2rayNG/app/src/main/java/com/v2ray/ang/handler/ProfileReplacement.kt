@@ -9,6 +9,10 @@ internal object ProfileReplacement {
     fun hasEmptyServerIndexId(keys: Collection<String>, prefix: String): Boolean =
         keys.any { it.startsWith(prefix) && it.removePrefix(prefix).isBlank() }
 
+    /** Any pending per-subscription deletion journal makes orphan cleanup unsafe. */
+    fun hasPendingSubscriptionCleanup(keys: Collection<String>, prefix: String): Boolean =
+        keys.any { it.startsWith(prefix) }
+
     /** Server indexes must contain unique, non-blank GUIDs; an empty list is valid. */
     fun isValidServerIndex(serverIds: List<String>): Boolean =
         serverIds.none { it.isBlank() } && serverIds.distinct().size == serverIds.size
