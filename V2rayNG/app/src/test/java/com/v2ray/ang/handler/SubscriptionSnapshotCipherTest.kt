@@ -297,6 +297,54 @@ class SubscriptionSnapshotCipherTest {
     }
 
     @Test
+    fun `repository deletion fails closed when a blob remains after remove`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? = backing[key]
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) {
+                if (!key.endsWith("_A")) backing.remove(key)
+            }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "keep")))
+        assertThrows(IllegalStateException::class.java) {
+            repository.delete("sub-1")
+        }
+        assertTrue(repository.hasAny("sub-1"))
+    }
+
+    @Test
+    fun `repository deletion fails closed when storage cannot be read back`() {
+        val backing = mutableMapOf<String, ByteArray>()
+        var failReads = false
+        val store = object : SnapshotBlobStore {
+            override fun read(key: String): ByteArray? {
+                if (failReads) throw IllegalStateException("simulated MMKV read failure")
+                return backing[key]
+            }
+            override fun write(key: String, value: ByteArray): Boolean {
+                backing[key] = value.copyOf()
+                return true
+            }
+            override fun remove(key: String) {
+                backing.remove(key)
+            }
+        }
+        val repository = SubscriptionSnapshotRepository(store, cipher) { 100L }
+
+        assertTrue(repository.save(sampleSnapshot(createdAt = 10L, remark = "keep")))
+        failReads = true
+        assertThrows(IllegalStateException::class.java) {
+            repository.delete("sub-1")
+        }
+    }
+
+    @Test
     fun `repository deletion removes both slots for one subscription only`() {
         val backing = mutableMapOf<String, ByteArray>()
         val store = object : SnapshotBlobStore {

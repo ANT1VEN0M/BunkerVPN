@@ -5,6 +5,25 @@ import com.v2ray.ang.extension.isGroupType
 
 internal object ProfileReplacement {
 
+    /** A blank suffix is a malformed ownership index; callers must fail closed. */
+    fun hasEmptyServerIndexId(keys: Collection<String>, prefix: String): Boolean =
+        keys.any { it.startsWith(prefix) && it.removePrefix(prefix).isBlank() }
+
+    /** Any pending per-subscription deletion journal makes orphan cleanup unsafe. */
+    fun hasPendingSubscriptionCleanup(keys: Collection<String>, prefix: String): Boolean =
+        keys.any { it.startsWith(prefix) }
+
+    /** Server indexes must contain unique, non-blank GUIDs; an empty list is valid. */
+    fun isValidServerIndex(serverIds: List<String>): Boolean =
+        serverIds.none { it.isBlank() } && serverIds.distinct().size == serverIds.size
+
+    /** Reordering may change positions, but must never add or drop profile ownership. */
+    fun hasSameServerIndexMembers(current: List<String>, candidate: List<String>): Boolean =
+        isValidServerIndex(current) &&
+            isValidServerIndex(candidate) &&
+            current.size == candidate.size &&
+            current.toSet() == candidate.toSet()
+
     /**
      * Reads an existing subscription index without treating a corrupt index as an empty list.
      * A missing key is a new subscription; a present but unreadable key must fail closed.
@@ -13,12 +32,17 @@ internal object ProfileReplacement {
         if (!indexExists) return emptyList()
         if (rawJson.isNullOrBlank()) return null
 
-        val decoded = runCatching {
-            com.google.gson.Gson().fromJson(rawJson, Array<String>::class.java)?.toList()
+        val parsed = runCatching {
+            com.google.gson.JsonParser.parseString(rawJson)
         }.getOrNull() ?: return null
+        if (!parsed.isJsonArray) return null
 
-        if (decoded.any { it.isNullOrBlank() }) return null
-        if (decoded.distinct().size != decoded.size) return null
+        val decoded = mutableListOf<String>()
+        for (element in parsed.asJsonArray) {
+            if (!element.isJsonPrimitive || !element.asJsonPrimitive.isString) return null
+            decoded.add(element.asString)
+        }
+        if (!isValidServerIndex(decoded)) return null
         return decoded
     }
 
@@ -41,6 +65,29 @@ internal object ProfileReplacement {
         hasPendingRestoreMarker: Boolean,
         pinnedSnapshotAvailable: Boolean,
     ): Boolean = hasPendingRestoreMarker && !pinnedSnapshotAvailable
+
+    /** A marker key is pending even when its value cannot be decoded. */
+    fun hasPendingRestore(hasMarkerKey: Boolean): Boolean = hasMarkerKey
+
+    /** A present journal flag is trusted only when its stored boolean decodes to true. */
+    fun isCorruptJournalFlag(flagExists: Boolean, decodedTrue: Boolean): Boolean =
+        flagExists && !decodedTrue
+
+    /** Whether the subscription index needs publication based on its pre-write state. */
+    fun shouldPublishSubscriptionIndex(indexExists: Boolean, subscriptionAlreadyListed: Boolean): Boolean =
+        !indexExists || !subscriptionAlreadyListed
+
+    /** A subscription deletion is resumed automatically only after its record is gone. */
+    fun shouldResumeSubscriptionDeletion(cleanupMarkerExists: Boolean, subscriptionRecordExists: Boolean): Boolean =
+        cleanupMarkerExists && !subscriptionRecordExists
+
+    /** Only an explicit committed journal authorizes startup to finish a global destructive clear. */
+    fun shouldResumeRemoveAll(markerExists: Boolean, markerValue: String?): Boolean =
+        markerExists && markerValue == "COMMITTED"
+
+    /** Every profile replacement path must stop while a restore transaction is pending. */
+    fun shouldBlockProfileReplacement(hasPendingRestoreMarker: Boolean): Boolean =
+        hasPendingRestoreMarker
 
     /**
      * A failed optional snapshot must block replacement when recovery is already pending.

@@ -110,6 +110,103 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `corrupt restore marker remains pending when its key exists`() {
+        assertEquals(true, ProfileReplacement.hasPendingRestore(true))
+        assertEquals(false, ProfileReplacement.hasPendingRestore(false))
+    }
+
+    @Test
+    fun `rejects present recovery flags that do not decode to true`() {
+        assertEquals(true, ProfileReplacement.isCorruptJournalFlag(true, false))
+        assertEquals(false, ProfileReplacement.isCorruptJournalFlag(true, true))
+        assertEquals(false, ProfileReplacement.isCorruptJournalFlag(false, false))
+    }
+
+    @Test
+    fun `server index writes reject blank and duplicate GUIDs`() {
+        assertEquals(true, ProfileReplacement.isValidServerIndex(emptyList()))
+        assertEquals(true, ProfileReplacement.isValidServerIndex(listOf("one", "two")))
+        assertEquals(false, ProfileReplacement.isValidServerIndex(listOf("one", "")))
+        assertEquals(false, ProfileReplacement.isValidServerIndex(listOf("one", "one")))
+    }
+
+    @Test
+    fun `pending cleanup markers block orphan classification`() {
+        assertEquals(
+            true,
+            ProfileReplacement.hasPendingSubscriptionCleanup(
+                listOf("BUNKER_SNAPSHOT_CLEANUP_sub1"),
+                "BUNKER_SNAPSHOT_CLEANUP_",
+            ),
+        )
+        assertEquals(
+            false,
+            ProfileReplacement.hasPendingSubscriptionCleanup(
+                listOf("BUNKER_SNAPSHOT_RESTORE_sub1"),
+                "BUNKER_SNAPSHOT_CLEANUP_",
+            ),
+        )
+    }
+
+    @Test
+    fun `detects malformed server index keys with an empty subscription id`() {
+        assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_sub1"), "SUB_SERVERS_"))
+        assertEquals(true, ProfileReplacement.hasEmptyServerIndexId(listOf("SUB_SERVERS_", "SUB_SERVERS_sub1"), "SUB_SERVERS_"))
+        assertEquals(false, ProfileReplacement.hasEmptyServerIndexId(listOf("OTHER_"), "SUB_SERVERS_"))
+    }
+
+    @Test
+    fun `profile reorder must preserve index membership`() {
+        assertEquals(true, ProfileReplacement.hasSameServerIndexMembers(listOf("a", "b"), listOf("b", "a")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a", "b"), listOf("a")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a"), listOf("a", "c")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a"), listOf("a", "a")))
+    }
+
+    @Test
+    fun `strict index decoding distinguishes missing empty and corrupt indexes`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, null))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, ""))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "{broken"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[1,2]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[true]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, "[null]"))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, """["one","one"]"""))
+        assertNull(ProfileReplacement.decodeExistingServerIndex(true, """["one",""]"""))
+        assertEquals(listOf("one", "two"), ProfileReplacement.decodeExistingServerIndex(true, """["one","two"]"""))
+    }
+
+    @Test
+    fun `publishes a subscription index when the id was not previously listed`() {
+        assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(false, true))
+        assertEquals(true, ProfileReplacement.shouldPublishSubscriptionIndex(true, false))
+        assertEquals(false, ProfileReplacement.shouldPublishSubscriptionIndex(true, true))
+    }
+
+    @Test
+    fun `does not resume a failed subscription deletion while its record remains`() {
+        assertEquals(false, ProfileReplacement.shouldResumeSubscriptionDeletion(true, true))
+        assertEquals(true, ProfileReplacement.shouldResumeSubscriptionDeletion(true, false))
+        assertEquals(false, ProfileReplacement.shouldResumeSubscriptionDeletion(false, false))
+    }
+
+    @Test
+    fun `only resumes a committed remove-all journal automatically`() {
+        assertEquals(true, ProfileReplacement.shouldResumeRemoveAll(true, "COMMITTED"))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(true, "PREPARED"))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(true, null))
+        assertEquals(false, ProfileReplacement.shouldResumeRemoveAll(false, "COMMITTED"))
+    }
+
+    @Test
+    fun `blocks every profile replacement while restore is pending`() {
+        assertEquals(true, ProfileReplacement.shouldBlockProfileReplacement(true))
+        assertEquals(false, ProfileReplacement.shouldBlockProfileReplacement(false))
+    }
+
+    @Test
     fun `snapshot failure blocks replacement only while recovery is pending`() {
         assertEquals(true, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(true))
         assertEquals(false, ProfileReplacement.shouldAbortReplacementAfterSnapshotFailure(false))

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +89,8 @@ class SubSettingActivity : BaseComponentActivity() {
             },
             onRemoveSub = { subId -> removeSub(subId) },
             onRestoreSnapshot = viewModel::restoreLastGoodSnapshot,
+            onDiscardSnapshotRecovery = viewModel::discardPendingSnapshotRestore,
+            onForceCompleteRemoveAllRecovery = viewModel::forceCompletePendingRemoveAllRecovery,
             onShareQRCode = viewModel::shareQRCode,
             onShareClipboard = { url ->
                 Utils.setClipboard(this, url)
@@ -116,15 +119,29 @@ fun SubSettingScreen(
     onEditSub: (String) -> Unit,
     onRemoveSub: (String) -> Unit,
     onRestoreSnapshot: (String) -> Unit,
+    onDiscardSnapshotRecovery: (String) -> Unit,
+    onForceCompleteRemoveAllRecovery: () -> Unit,
     onShareQRCode: (String) -> Unit,
     onShareClipboard: (String) -> Unit
 ) {
     val context = LocalContext.current
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
     val snapshotPreviews by viewModel.lastGoodSnapshots.collectAsStateWithLifecycle()
+    val pendingSnapshotRecoveries by viewModel.pendingSnapshotRecoveries.collectAsStateWithLifecycle()
+    val pendingSnapshotCleanups by viewModel.pendingSnapshotCleanups.collectAsStateWithLifecycle()
+    val malformedSnapshotCleanupMarker by viewModel.malformedSnapshotCleanupMarker.collectAsStateWithLifecycle()
+    val snapshotCleanupStateUnreadable by viewModel.snapshotCleanupStateUnreadable.collectAsStateWithLifecycle()
+    val pendingRemoveAllRecoveryState by viewModel.pendingRemoveAllRecoveryState.collectAsStateWithLifecycle()
+    val removeAllRecoveryRetryFailed by viewModel.removeAllRecoveryRetryFailed.collectAsStateWithLifecycle()
+    val listedSubscriptionIds = subscriptions.map { it.guid }.toSet()
+    val orphanRecoveryIds = pendingSnapshotRecoveries.filterNot { it in listedSubscriptionIds }.sorted()
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
+    var discardRecoveryTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
+    var showForceRemoveAllRecoveryDialog by remember { mutableStateOf(false) }
+    var showDiscardMalformedCleanupDialog by remember { mutableStateOf(false) }
+    var forceWipeAcknowledged by remember { mutableStateOf(false) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -161,6 +178,140 @@ fun SubSettingScreen(
                 .verticalScrollbar(lazyListState),
             contentPadding = NavigationBarsBottomPadding()
         ) {
+            if (pendingRemoveAllRecoveryState != null) {
+                item(key = "pending-remove-all-recovery") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_remove_all_recovery),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.summary_remove_all_recovery,
+                                pendingRemoveAllRecoveryState ?: "UNKNOWN",
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = viewModel::retryPendingRemoveAllRecovery) {
+                            Text(stringResource(R.string.action_retry_remove_all_recovery))
+                        }
+                        if (pendingRemoveAllRecoveryState == "UNREADABLE" ||
+                            pendingRemoveAllRecoveryState == "UNKNOWN" ||
+                            removeAllRecoveryRetryFailed
+                        ) {
+                            TextButton(onClick = {
+                                forceWipeAcknowledged = false
+                                showForceRemoveAllRecoveryDialog = true
+                            }) {
+                                Text(
+                                    text = stringResource(R.string.action_force_complete_remove_all_recovery),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
+            if (pendingSnapshotCleanups.isNotEmpty() || malformedSnapshotCleanupMarker) {
+                item(key = "pending-subscription-cleanup-journals") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_pending_subscription_cleanup),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(R.string.summary_pending_subscription_cleanup),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (snapshotCleanupStateUnreadable) {
+                            Text(
+                                text = stringResource(R.string.summary_subscription_cleanup_unreadable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (pendingSnapshotCleanups.isNotEmpty()) {
+                            Text(
+                                text = pendingSnapshotCleanups.sorted().joinToString(", "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (malformedSnapshotCleanupMarker && !snapshotCleanupStateUnreadable) {
+                            Text(
+                                text = stringResource(R.string.summary_malformed_subscription_cleanup),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(
+                            onClick = viewModel::retryPendingSnapshotCleanup,
+                            enabled = !isLoading,
+                        ) {
+                            Text(stringResource(R.string.action_retry_subscription_cleanup))
+                        }
+                        if (malformedSnapshotCleanupMarker && !snapshotCleanupStateUnreadable) {
+                            TextButton(
+                                onClick = { showDiscardMalformedCleanupDialog = true },
+                                enabled = !isLoading,
+                            ) {
+                                Text(stringResource(R.string.action_discard_malformed_cleanup_marker))
+                            }
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
+            if (orphanRecoveryIds.isNotEmpty()) {
+                item(key = "orphan-snapshot-recovery-markers") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.title_discard_snapshot_recovery),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        orphanRecoveryIds.forEach { orphanId ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(orphanId, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = stringResource(R.string.orphan_snapshot_recovery_description),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    discardRecoveryTarget = SubscriptionDeleteTarget(
+                                        orphanId,
+                                        "Orphan recovery $orphanId",
+                                    )
+                                }) {
+                                    Text(stringResource(R.string.action_discard_recovery))
+                                }
+                            }
+                        }
+                    }
+                    ItemDivider()
+                }
+            }
             itemsIndexed(
                 items = subscriptions,
                 key = { _, item -> item.guid }
@@ -228,6 +379,19 @@ fun SubSettingScreen(
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_restore_24dp),
                                                 contentDescription = stringResource(R.string.acc_restore_subscription_snapshot)
+                                            )
+                                        }
+                                    }
+                                    if (subCache.guid in pendingSnapshotRecoveries) {
+                                        IconButton(onClick = {
+                                            discardRecoveryTarget = SubscriptionDeleteTarget(
+                                                subCache.guid,
+                                                subCache.subscription.remarks,
+                                            )
+                                        }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_delete_24dp),
+                                                contentDescription = stringResource(R.string.acc_discard_snapshot_recovery)
                                             )
                                         }
                                     }
@@ -303,6 +467,107 @@ fun SubSettingScreen(
                 onRemoveSub(target.guid)
             },
             onDismiss = { removeTarget = null }
+        )
+    }
+
+    discardRecoveryTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { discardRecoveryTarget = null },
+            title = { Text(stringResource(R.string.title_discard_snapshot_recovery)) },
+            text = {
+                Column {
+                    Text(target.name)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(stringResource(R.string.confirm_discard_snapshot_recovery))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    discardRecoveryTarget = null
+                    onDiscardSnapshotRecovery(target.guid)
+                }) {
+                    Text(stringResource(R.string.action_discard_recovery))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardRecoveryTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showDiscardMalformedCleanupDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardMalformedCleanupDialog = false },
+            title = { Text(stringResource(R.string.title_discard_malformed_cleanup_marker)) },
+            text = { Text(stringResource(R.string.confirm_discard_malformed_cleanup_marker)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = {
+                        showDiscardMalformedCleanupDialog = false
+                        viewModel.discardMalformedSnapshotCleanupMarker()
+                    },
+                ) {
+                    Text(stringResource(R.string.action_discard_malformed_cleanup_marker))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardMalformedCleanupDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showForceRemoveAllRecoveryDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showForceRemoveAllRecoveryDialog = false
+                forceWipeAcknowledged = false
+            },
+            title = { Text(stringResource(R.string.title_force_remove_all_recovery)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.confirm_force_remove_all_recovery))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        stringResource(R.string.warning_retry_remove_all_recovery_first),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = forceWipeAcknowledged,
+                            onCheckedChange = { forceWipeAcknowledged = it },
+                        )
+                        Text(stringResource(R.string.label_acknowledge_force_remove_all_recovery))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = forceWipeAcknowledged,
+                    onClick = {
+                        showForceRemoveAllRecoveryDialog = false
+                        forceWipeAcknowledged = false
+                        onForceCompleteRemoveAllRecovery()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_force_complete_remove_all_recovery),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showForceRemoveAllRecoveryDialog = false
+                    forceWipeAcknowledged = false
+                }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         )
     }
 

@@ -746,4 +746,36 @@
     <string name="acc_restore_subscription_snapshot">Restore last good subscription backup</string>
     <string name="toast_snapshot_restored">Subscription backup restored</string>
     <string name="toast_snapshot_restore_failed">Could not restore the subscription backup</string>
+    <string name="title_discard_snapshot_recovery">Reset interrupted recovery</string>
+    <string name="confirm_discard_snapshot_recovery">This abandons the interrupted restore and deletes both encrypted backups for this subscription. The current server list may be partially restored. Continue only if you accept losing those backups.</string>
+    <string name="action_discard_recovery">Discard recovery</string>
+    <string name="acc_discard_snapshot_recovery">Discard interrupted snapshot recovery</string>
+    <string name="toast_snapshot_recovery_discarded">Recovery state and saved backups discarded</string>
+    <string name="toast_snapshot_recovery_discard_failed">Could not discard recovery state; it remains protected</string>
+    <string name="orphan_snapshot_recovery_description">Recovery marker has no subscription entry</string>
+    <string name="title_pending_subscription_cleanup">Pending subscription deletion</string>
+    <string name="summary_pending_subscription_cleanup">One or more subscription deletions were interrupted. Retry resumes the journal. Profile changes remain blocked for affected subscriptions until recovery completes.</string>
+    <string name="summary_subscription_cleanup_unreadable">Cleanup journal state could not be read. Profile data has not been changed.</string>
+    <string name="summary_malformed_subscription_cleanup">One or more cleanup journals have an empty or whitespace-only subscription ID and cannot be resumed automatically. You can remove only these malformed journal keys with the confirmed action below. Profile payloads, subscription records, indexes, and snapshots are preserved, but original server IDs stored in those journals cannot be recovered afterward.</string>
+    <string name="title_discard_malformed_cleanup_marker">Discard malformed cleanup journal</string>
+    <string name="confirm_discard_malformed_cleanup_marker">Only cleanup journal keys with an empty or whitespace-only subscription ID will be removed. Profile payloads, subscription records, indexes, and snapshots will not be deleted. The journals may contain the original server IDs; those IDs cannot be recovered from the journals after this action. Remaining profiles may need manual review.</string>
+    <string name="action_discard_malformed_cleanup_marker">Discard journal only</string>
+    <string name="toast_malformed_cleanup_marker_discarded">Malformed cleanup journal discarded; profile data was preserved</string>
+    <string name="toast_malformed_cleanup_marker_discard_failed">Could not discard malformed cleanup journal</string>
+    <string name="action_retry_subscription_cleanup">Retry subscription cleanup</string>
+    <string name="toast_subscription_cleanup_recovered">Pending subscription cleanup recovered</string>
+    <string name="toast_subscription_cleanup_pending">Some cleanup journals remain blocked; profile data was preserved</string>
+    <string name="title_remove_all_recovery">Incomplete profile cleanup</string>
+    <string name="summary_remove_all_recovery">Remove-all journal state: %1$s. Retry rolls back a prepared operation or continues a committed cleanup. If the state is unknown or unreadable, automatic recovery may remain blocked; do not clear app data.</string>
+    <string name="action_retry_remove_all_recovery">Retry recovery</string>
+    <string name="toast_remove_all_recovery_completed">Pending profile cleanup recovery completed</string>
+    <string name="toast_remove_all_recovery_failed">Could not recover the pending profile cleanup; protection remains active</string>
+
+    <string name="action_force_complete_remove_all_recovery">Delete all profiles and unlock</string>
+    <string name="title_force_remove_all_recovery">Permanently delete all saved profiles?</string>
+    <string name="confirm_force_remove_all_recovery">This emergency action deletes every saved server profile, raw configuration, ping metadata and encrypted snapshot to clear the damaged recovery journal. Subscription entries and their URLs are kept. This cannot be undone.</string>
+    <string name="warning_retry_remove_all_recovery_first">Try “Retry recovery” first. If the journal is valid, the app may restore the original indexes without deleting profiles.</string>
+    <string name="label_acknowledge_force_remove_all_recovery">I understand that all saved profiles and backups will be permanently deleted.</string>
+    <string name="toast_remove_all_emergency_completed">All saved profiles were deleted and recovery protection was cleared</string>
+    <string name="toast_remove_all_emergency_failed">Emergency cleanup failed; recovery protection remains active</string>
 </resources>

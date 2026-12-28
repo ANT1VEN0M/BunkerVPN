@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class LastGoodSnapshotInfo(
     val createdAtMillis: Long,
@@ -42,6 +44,19 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
     val subsFlow: StateFlow<List<SubscriptionCache>> = _subsFlow.asStateFlow()
     private val _lastGoodSnapshots = MutableStateFlow<Map<String, LastGoodSnapshotInfo>>(emptyMap())
     val lastGoodSnapshots: StateFlow<Map<String, LastGoodSnapshotInfo>> = _lastGoodSnapshots.asStateFlow()
+    private val _pendingSnapshotRecoveries = MutableStateFlow<Set<String>>(emptySet())
+    val pendingSnapshotRecoveries: StateFlow<Set<String>> = _pendingSnapshotRecoveries.asStateFlow()
+    private val _pendingRemoveAllRecoveryState = MutableStateFlow<String?>(null)
+    val pendingRemoveAllRecoveryState: StateFlow<String?> = _pendingRemoveAllRecoveryState.asStateFlow()
+    private val _pendingSnapshotCleanups = MutableStateFlow<Set<String>>(emptySet())
+    val pendingSnapshotCleanups: StateFlow<Set<String>> = _pendingSnapshotCleanups.asStateFlow()
+    private val _malformedSnapshotCleanupMarker = MutableStateFlow(false)
+    val malformedSnapshotCleanupMarker: StateFlow<Boolean> = _malformedSnapshotCleanupMarker.asStateFlow()
+    private val _snapshotCleanupStateUnreadable = MutableStateFlow(false)
+    val snapshotCleanupStateUnreadable: StateFlow<Boolean> = _snapshotCleanupStateUnreadable.asStateFlow()
+    private var cleanupRetryRunning = false
+    private val _removeAllRecoveryRetryFailed = MutableStateFlow(false)
+    val removeAllRecoveryRetryFailed: StateFlow<Boolean> = _removeAllRecoveryRetryFailed.asStateFlow()
     private var snapshotPreviewJob: Job? = null
 
     fun getAll(): List<SubscriptionCache> = subscriptions.toList()
@@ -57,14 +72,163 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         snapshotPreviewJob?.cancel()
         val subscriptionIds = subscriptions.map { it.guid }
         snapshotPreviewJob = viewModelScope.launch(Dispatchers.IO) {
-            val previews = buildMap {
-                subscriptionIds.forEach { id ->
+            val previews = linkedMapOf<String, LastGoodSnapshotInfo>()
+            val pending = linkedSetOf<String>()
+            try {
+                // Include restore markers whose subscription row or SUB_IDS entry is missing.
+                // These orphan transactions still hold the global profile mutation barrier.
+                pending.addAll(MmkvManager.getPendingSnapshotRestoreIds())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to enumerate snapshot recovery markers", error)
+            }
+
+            subscriptionIds.forEach { id ->
+                currentCoroutineContext().ensureActive()
+                try {
                     MmkvManager.getLastGoodSnapshotPreview(id)?.let { preview ->
-                        put(id, LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount))
+                        previews[id] = LastGoodSnapshotInfo(preview.createdAtMillis, preview.profileCount)
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // A preview read failure must not prevent recovery-marker inspection.
+                    LogUtil.e(AppConfig.TAG, "Failed to read last-good snapshot preview for $id", error)
+                }
+
+                currentCoroutineContext().ensureActive()
+                try {
+                    if (MmkvManager.hasPendingSnapshotRestore(id)) pending.add(id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Unknown recovery state is displayed as pending, never silently hidden.
+                    pending.add(id)
+                    LogUtil.e(AppConfig.TAG, "Could not inspect snapshot recovery for $id; keeping recovery visible", error)
                 }
             }
+
+            val removeAllState = try {
+                MmkvManager.getPendingRemoveAllRecoveryState()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to inspect remove-all recovery state", error)
+                "UNREADABLE"
+            }
+            val cleanupState = try {
+                MmkvManager.getPendingSnapshotCleanupState()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to inspect subscription cleanup journals", error)
+                null
+            }
+            val cleanupIds = cleanupState?.subscriptionIds.orEmpty()
+            val malformedCleanup = cleanupState?.hasMalformedMarker ?: true
+
+            currentCoroutineContext().ensureActive()
             _lastGoodSnapshots.value = previews
+            _pendingSnapshotRecoveries.value = pending
+            _pendingRemoveAllRecoveryState.value = removeAllState
+            _pendingSnapshotCleanups.value = cleanupIds
+            _malformedSnapshotCleanupMarker.value = malformedCleanup
+            _snapshotCleanupStateUnreadable.value = cleanupState == null
+            if (removeAllState == null) _removeAllRecoveryRetryFailed.value = false
+        }
+    }
+
+    fun discardPendingSnapshotRestore(subscriptionId: String) {
+        launchLoading {
+            val discarded = withContext(Dispatchers.IO) {
+                MmkvManager.discardPendingSnapshotRestore(subscriptionId)
+            }
+            if (discarded) {
+                toastSuccess(R.string.toast_snapshot_recovery_discarded)
+                reload()
+            } else {
+                toastError(R.string.toast_snapshot_recovery_discard_failed)
+                reload()
+            }
+        }
+    }
+
+    fun retryPendingSnapshotCleanup() {
+        if (cleanupRetryRunning) return
+        cleanupRetryRunning = true
+        launchLoading {
+            try {
+                val state = withContext(Dispatchers.IO) {
+                    MmkvManager.cleanupOrphanedSubscriptionSnapshots()
+                    MmkvManager.getPendingSnapshotCleanupState()
+                }
+                if (state.subscriptionIds.isEmpty() && !state.hasMalformedMarker) {
+                    toastSuccess(R.string.toast_subscription_cleanup_recovered)
+                } else {
+                    toastError(R.string.toast_subscription_cleanup_pending)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to retry subscription cleanup recovery", error)
+                toastError(R.string.toast_subscription_cleanup_pending)
+            } finally {
+                cleanupRetryRunning = false
+                reload()
+            }
+        }
+    }
+
+    fun discardMalformedSnapshotCleanupMarker() {
+        launchLoading {
+            try {
+                val discarded = withContext(Dispatchers.IO) {
+                    MmkvManager.discardMalformedSnapshotCleanupMarker()
+                }
+                if (discarded) {
+                    toastSuccess(R.string.toast_malformed_cleanup_marker_discarded)
+                } else {
+                    toastError(R.string.toast_malformed_cleanup_marker_discard_failed)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to discard malformed subscription cleanup marker", error)
+                toastError(R.string.toast_malformed_cleanup_marker_discard_failed)
+            } finally {
+                reload()
+            }
+        }
+    }
+
+    fun retryPendingRemoveAllRecovery() {
+        launchLoading {
+            val recovered = withContext(Dispatchers.IO) {
+                MmkvManager.retryPendingRemoveAllRecovery()
+            }
+            _removeAllRecoveryRetryFailed.value = !recovered
+            if (recovered) {
+                toastSuccess(R.string.toast_remove_all_recovery_completed)
+            } else {
+                toastError(R.string.toast_remove_all_recovery_failed)
+            }
+            reload()
+        }
+    }
+
+    /** User-confirmed destructive escape hatch for an unreadable/incomplete remove-all journal. */
+    fun forceCompletePendingRemoveAllRecovery() {
+        launchLoading {
+            val recovered = withContext(Dispatchers.IO) {
+                MmkvManager.forceCompletePendingRemoveAllRecovery()
+            }
+            if (recovered) {
+                toastSuccess(R.string.toast_remove_all_emergency_completed)
+            } else {
+                toastError(R.string.toast_remove_all_emergency_failed)
+            }
+            reload()
         }
     }
 

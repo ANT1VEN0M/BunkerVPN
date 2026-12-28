@@ -56,6 +56,7 @@ object SettingsManager {
         val steps = listOf<Pair<String, () -> Unit>>(
             "default settings" to { ensureDefaultSettings() },
             "default subscription" to { ensureDefaultSubscription() },
+            "orphan snapshot cleanup" to { MmkvManager.cleanupOrphanedSubscriptionSnapshots() },
             "legacy subscription URL migration" to { migrateLegacyBunkerSubscriptionUrl() },
             "routing rulesets" to { initRoutingRulesets(context) },
             "legacy server-list migration" to { migrateServerListToSubscriptions() },
@@ -569,6 +570,10 @@ object SettingsManager {
         }
     }
     private fun migrateHysteria2PinSHA256() {
+        if (MmkvManager.hasPendingRemoveAll()) {
+            LogUtil.w(ANG_PACKAGE, "Hysteria2 migration deferred while remove-all recovery is pending")
+            return
+        }
         // Check if migration has already been done
         val migrationKey = "hysteria2_pin_sha256_migrated"
         if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
@@ -595,7 +600,7 @@ object SettingsManager {
             }
             // Profile migration writes the payload directly under the profile lock, so it
             // remains safe even when its former subscription record has been removed.
-            runCatching {
+            val migrated = runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.configType == EConfigType.HYSTERIA2 &&
                         !current.pinSHA256.isNullOrEmpty() && current.pinnedCA256.isNullOrEmpty()
@@ -607,7 +612,8 @@ object SettingsManager {
             }.onFailure {
                 writeFailed = true
                 LogUtil.e(ANG_PACKAGE, "Hysteria2 migration could not save profile $guid; will retry next startup", it)
-            }
+            }.getOrDefault(false)
+            if (!migrated) writeFailed = true
         }
 
         if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
@@ -616,6 +622,10 @@ object SettingsManager {
     }
 
     private fun migrateProxyChainProfileList() {
+        if (MmkvManager.hasPendingRemoveAll()) {
+            LogUtil.w(ANG_PACKAGE, "Proxy-chain migration deferred while remove-all recovery is pending")
+            return
+        }
         // Check if migration has already been done
         val migrationKey = "proxy_chain_profile_list_migrated"
         if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
@@ -639,7 +649,7 @@ object SettingsManager {
             }
             // Profile migration writes the payload directly under the profile lock, so it
             // remains safe even when its former subscription record has been removed.
-            runCatching {
+            val migrated = runCatching {
                 MmkvManager.updateServerConfigIfPresent(guid) { current ->
                     if (current.proxyChainProfiles.isNullOrEmpty().not() &&
                         current.proxyChainProfileList.isNullOrEmpty()
@@ -654,7 +664,8 @@ object SettingsManager {
             }.onFailure {
                 writeFailed = true
                 LogUtil.e(ANG_PACKAGE, "Proxy-chain migration could not save profile $guid; will retry next startup", it)
-            }
+            }.getOrDefault(false)
+            if (!migrated) writeFailed = true
         }
 
         if (!writeFailed && !MmkvManager.encodeSettings(migrationKey, true)) {
@@ -670,6 +681,10 @@ object SettingsManager {
      * After migration, KEY_ANG_CONFIGS is removed.
      */
     private fun migrateServerListToSubscriptions() {
+        if (MmkvManager.hasPendingRemoveAll()) {
+            LogUtil.w(ANG_PACKAGE, "Legacy server-list migration deferred while remove-all recovery is pending")
+            return
+        }
         val migrationKey = "server_list_to_subscriptions_migrated"
         if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
 

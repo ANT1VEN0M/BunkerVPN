@@ -113,7 +113,12 @@ class SubEditActivity : BaseComponentActivity() {
                 }
                 editSubId
             }
-            SubscriptionUpdater.syncOne(subId = savedSubId)
+            // The subscription record is already committed. A scheduling failure must
+            // not leave the editor open and let the user create a duplicate on retry.
+            runCatching { SubscriptionUpdater.syncOne(subId = savedSubId) }
+                .onFailure {
+                    LogUtil.e(AppConfig.TAG, "Subscription $savedSubId was saved, but its initial update could not be scheduled", it)
+                }
             SettingsChangeManager.makeSetupGroupTab()
             toastSuccess(R.string.toast_success)
             finish()

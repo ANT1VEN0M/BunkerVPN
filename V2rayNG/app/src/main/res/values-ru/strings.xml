@@ -746,4 +746,36 @@
     <string name="acc_restore_subscription_snapshot">Восстановить последнюю рабочую копию подписки</string>
     <string name="toast_snapshot_restored">Копия подписки восстановлена</string>
     <string name="toast_snapshot_restore_failed">Не удалось восстановить копию подписки</string>
+    <string name="title_discard_snapshot_recovery">Сбросить незавершённое восстановление</string>
+    <string name="confirm_discard_snapshot_recovery">Это отменит незавершённое восстановление и удалит обе зашифрованные резервные копии этой подписки. Текущий список серверов может быть восстановлен частично. Продолжайте, только если согласны потерять эти копии.</string>
+    <string name="action_discard_recovery">Сбросить восстановление</string>
+    <string name="acc_discard_snapshot_recovery">Сбросить незавершённое восстановление копии</string>
+    <string name="toast_snapshot_recovery_discarded">Состояние восстановления и резервные копии удалены</string>
+    <string name="toast_snapshot_recovery_discard_failed">Не удалось сбросить восстановление; защита сохранена</string>
+    <string name="orphan_snapshot_recovery_description">Маркер восстановления остался без записи подписки</string>
+    <string name="title_pending_subscription_cleanup">Незавершённое удаление подписки</string>
+    <string name="summary_pending_subscription_cleanup">Удаление одной или нескольких подписок было прервано. Повтор продолжит операцию по журналу. Изменения профилей затронутых подписок заблокированы до завершения восстановления.</string>
+    <string name="summary_subscription_cleanup_unreadable">Не удалось прочитать состояние журнала очистки. Данные профилей не изменялись.</string>
+    <string name="summary_malformed_subscription_cleanup">У одного или нескольких журналов очистки пустой ID подписки или ID состоит только из пробелов. Автоматически продолжить эти операции нельзя. Подтверждённое действие ниже удалит только такие повреждённые ключи журнала. Данные профилей, записи подписок, индексы и снимки сохраняются, но исходные ID серверов из этих журналов после удаления восстановить будет нельзя.</string>
+    <string name="title_discard_malformed_cleanup_marker">Удалить повреждённый журнал очистки</string>
+    <string name="confirm_discard_malformed_cleanup_marker">Будут удалены только ключи журналов очистки с пустым ID подписки или ID, состоящим только из пробелов. Данные профилей, записи подписок, индексы и снимки не удаляются. В журналах могли храниться исходные ID серверов — после этого действия восстановить их из журналов будет невозможно. Оставшиеся профили, возможно, придётся проверить вручную.</string>
+    <string name="action_discard_malformed_cleanup_marker">Удалить только журнал</string>
+    <string name="toast_malformed_cleanup_marker_discarded">Повреждённый журнал удалён; данные профилей сохранены</string>
+    <string name="toast_malformed_cleanup_marker_discard_failed">Не удалось удалить повреждённый журнал очистки</string>
+    <string name="action_retry_subscription_cleanup">Повторить очистку подписок</string>
+    <string name="toast_subscription_cleanup_recovered">Незавершённая очистка подписок восстановлена</string>
+    <string name="toast_subscription_cleanup_pending">Часть журналов очистки всё ещё заблокирована; данные профилей сохранены</string>
+    <string name="title_remove_all_recovery">Незавершённая очистка профилей</string>
+    <string name="summary_remove_all_recovery">Состояние журнала удаления: %1$s. Повтор запускает откат подготовленной операции или продолжает подтверждённую очистку. При неизвестном или повреждённом состоянии автоматическое восстановление может быть заблокировано. Не очищайте данные приложения.</string>
+    <string name="action_retry_remove_all_recovery">Повторить восстановление</string>
+    <string name="toast_remove_all_recovery_completed">Восстановление очистки профилей завершено</string>
+    <string name="toast_remove_all_recovery_failed">Не удалось восстановить очистку профилей; защита остаётся включённой</string>
+
+    <string name="action_force_complete_remove_all_recovery">Удалить все профили и снять блокировку</string>
+    <string name="title_force_remove_all_recovery">Безвозвратно удалить все сохранённые профили?</string>
+    <string name="confirm_force_remove_all_recovery">Экстренное действие удалит все серверные профили, исходные конфигурации, данные пинга и зашифрованные резервные копии, чтобы снять повреждённый журнал восстановления. Записи подписок и их URL останутся. Отменить удаление нельзя.</string>
+    <string name="warning_retry_remove_all_recovery_first">Сначала попробуйте «Повторить восстановление»: если журнал исправен, приложение сможет восстановить прежние индексы без удаления профилей.</string>
+    <string name="label_acknowledge_force_remove_all_recovery">Я понимаю, что все сохранённые профили и резервные копии будут безвозвратно удалены.</string>
+    <string name="toast_remove_all_emergency_completed">Все профили удалены, защита восстановления снята</string>
+    <string name="toast_remove_all_emergency_failed">Экстренная очистка не удалась; защита восстановления остаётся включённой</string>
 </resources>
