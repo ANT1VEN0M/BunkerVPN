@@ -839,6 +839,7 @@ object MmkvManager {
     private fun decodeServersReferencedByOtherGroups(subscriptionId: String): Set<String>? {
         val targetKey = serverListKey(subscriptionId)
         val keys = mainStorage.allKeys() ?: return null
+        if (ProfileReplacement.hasEmptyServerIndexId(keys.asList(), KEY_SUB_SERVER_PREFIX)) return null
         if (targetKey !in keys) return null
 
         val referencedServers = mutableSetOf<String>()
@@ -1871,7 +1872,7 @@ object MmkvManager {
         mainStorage.lock()
         try {
             val markerKeys = mainStorage.allKeys()
-                ?: throw ProfileStorageException("Cannot inspect restore markers before orphan cleanup")
+                ?: throw ProfileStorageException("Cannot inspect recovery markers before orphan cleanup")
             if (KEY_REMOVE_ALL_PENDING in markerKeys ||
                 markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) } ||
                 markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
@@ -1880,7 +1881,11 @@ object MmkvManager {
                 Log.w(TAG, "Orphan profile cleanup is blocked while subscription recovery is pending")
                 return@synchronized null
             }
-            val indexedServersBySubscription = mainStorage.allKeys().orEmpty()
+            if (ProfileReplacement.hasEmptyServerIndexId(markerKeys.asList(), KEY_SUB_SERVER_PREFIX)) {
+                Log.w(TAG, "Orphan profile cleanup is blocked by a malformed server-index key")
+                return@synchronized null
+            }
+            val indexedServersBySubscription = markerKeys
                 .asSequence()
                 .filter { key -> key.startsWith(KEY_SUB_SERVER_PREFIX) }
                 .associate { key ->
@@ -1894,7 +1899,9 @@ object MmkvManager {
                     subscriptionId to serverIds
                 }
 
-            val profiles = profileFullStorage.allKeys().orEmpty().map { guid ->
+            val profileIds = profileFullStorage.allKeys()
+                ?: throw ProfileStorageException("Cannot enumerate profile payloads before orphan cleanup")
+            val profiles = profileIds.map { guid ->
                 StoredProfileReference(
                     guid = guid,
                     subscriptionId = decodeServerConfig(guid)?.subscriptionId,
