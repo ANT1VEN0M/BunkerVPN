@@ -757,6 +757,11 @@
     <string name="summary_pending_subscription_cleanup">Удаление одной или нескольких подписок было прервано. Повтор продолжит операцию по журналу. Изменения профилей затронутых подписок заблокированы до завершения восстановления.</string>
     <string name="summary_subscription_cleanup_unreadable">Не удалось прочитать состояние журнала очистки. Данные профилей не изменялись.</string>
     <string name="summary_malformed_subscription_cleanup">У журнала очистки пустой ID подписки, поэтому автоматически продолжить операцию нельзя. Не очищайте данные приложения и обратитесь за помощью.</string>
+    <string name="title_discard_malformed_cleanup_marker">Удалить повреждённый журнал очистки</string>
+    <string name="confirm_discard_malformed_cleanup_marker">Будет удалён только журнал очистки с пустым ID. Данные профилей, записи подписок, индексы и снимки не удаляются. В журнале могли храниться исходные ID серверов — после этого действия восстановить их из журнала будет невозможно. Оставшиеся профили, возможно, придётся проверить вручную.</string>
+    <string name="action_discard_malformed_cleanup_marker">Удалить только журнал</string>
+    <string name="toast_malformed_cleanup_marker_discarded">Повреждённый журнал удалён; данные профилей сохранены</string>
+    <string name="toast_malformed_cleanup_marker_discard_failed">Не удалось удалить повреждённый журнал очистки</string>
     <string name="action_retry_subscription_cleanup">Повторить очистку подписок</string>
     <string name="toast_subscription_cleanup_recovered">Незавершённая очистка подписок восстановлена</string>
     <string name="toast_subscription_cleanup_pending">Часть журналов очистки всё ещё заблокирована; данные профилей сохранены</string>
