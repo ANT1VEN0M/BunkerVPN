@@ -166,6 +166,113 @@ class ProfileReplacementTest {
         assertEquals(listOf("hand-made", "hand-made-chain"), result)
     }
 
+    @Test
+    fun `rejects a suspicious drop from one hundred profiles to five`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 5,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `allows a replacement at the thirty five percent threshold`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 35,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not apply shrink protection to manual imports`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 5,
+                protectSubscriptionShrink = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `does not block small subscriptions`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 9,
+                newCount = 1,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `rejects replacement when an existing profile cannot be decoded`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 0,
+                newCount = 20,
+                protectSubscriptionShrink = true,
+                hasUnreadableOldProfiles = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `allows a successfully parsed single custom config to replace a large feed`() {
+        assertEquals(
+            false,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 1,
+                protectSubscriptionShrink = true,
+                isSingleCustomConfig = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `rejects a group-only replacement after a large subscription`() {
+        assertEquals(
+            true,
+            ProfileReplacement.shouldRejectSubscriptionShrink(
+                oldCount = 100,
+                newCount = 0,
+                protectSubscriptionShrink = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `treats a missing server index as a new subscription`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
+    }
+
+    @Test
+    fun `preserves a valid empty server index`() {
+        assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
+    }
+
+    @Test
+    fun `rejects a corrupt existing server index instead of treating it as empty`() {
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, "{broken"))
+    }
+
+    @Test
+    fun `rejects duplicate or blank GUIDs in an existing server index`() {
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, """["a","a"]"""))
+        assertEquals(null, ProfileReplacement.decodeExistingServerIndex(true, """["a"," "]"""))
+    }
+
     private fun group(type: EConfigType, remarks: String) = ProfileItem.create(type).apply {
         this.remarks = remarks
     }

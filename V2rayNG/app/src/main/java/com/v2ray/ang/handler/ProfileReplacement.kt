@@ -6,6 +6,23 @@ import com.v2ray.ang.extension.isGroupType
 internal object ProfileReplacement {
 
     /**
+     * Reads an existing subscription index without treating a corrupt index as an empty list.
+     * A missing key is a new subscription; a present but unreadable key must fail closed.
+     */
+    fun decodeExistingServerIndex(indexExists: Boolean, rawJson: String?): List<String>? {
+        if (!indexExists) return emptyList()
+        if (rawJson.isNullOrBlank()) return null
+
+        val decoded = runCatching {
+            com.google.gson.Gson().fromJson(rawJson, Array<String>::class.java)?.toList()
+        }.getOrNull() ?: return null
+
+        if (decoded.any { it.isNullOrBlank() }) return null
+        if (decoded.distinct().size != decoded.size) return null
+        return decoded
+    }
+
+    /**
      * Finds the profile that should become selected after publishing a replacement batch.
      * The first profile becomes selected when the store has no current selection.
      */
@@ -90,6 +107,26 @@ internal object ProfileReplacement {
                     profile.configType.isGroupType() &&
                     (profile.configType to profile.remarks) !in importedGroups
         }.keys.toList()
+    }
+
+    /**
+     * Rejects unusually small subscription replacements before any profile is written.
+     *
+     * Small subscriptions are left alone to avoid blocking legitimate one-to-few-node feeds.
+     * The guard is only enabled for remote subscription refreshes, never manual imports.
+     */
+    fun shouldRejectSubscriptionShrink(
+        oldCount: Int,
+        newCount: Int,
+        protectSubscriptionShrink: Boolean,
+        isSingleCustomConfig: Boolean = false,
+        hasUnreadableOldProfiles: Boolean = false,
+    ): Boolean {
+        if (!protectSubscriptionShrink) return false
+        if (hasUnreadableOldProfiles) return true
+        if (oldCount < 10 || isSingleCustomConfig) return false
+        val minimumExpected = maxOf(3, (oldCount * 35 + 99) / 100)
+        return newCount < minimumExpected
     }
 
     private fun isSameText(left: String?, right: String?): Boolean {

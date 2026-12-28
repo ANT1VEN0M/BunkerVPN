@@ -261,7 +261,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean): Int {
+    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean, protectSubscriptionShrink: Boolean = false): Int {
         try {
             if (servers.isNullOrBlank()) {
                 return 0
@@ -292,11 +292,12 @@ object AngConfigManager {
             val allConfigs = v2raynConfigs + configs
 
             if (allConfigs.isNotEmpty()) {
-                commitProfiles(
+                if (!commitProfiles(
                     configs = allConfigs.map(::ParsedProfile),
                     subid = subid,
                     append = append,
-                )
+                    protectSubscriptionShrink = protectSubscriptionShrink,
+                )) return 0
             }
 
             return allConfigs.size
@@ -319,7 +320,9 @@ object AngConfigManager {
         configs: List<ParsedProfile>,
         subid: String,
         append: Boolean,
-    ) {
+        protectSubscriptionShrink: Boolean = false,
+    ): Boolean {
+        if (configs.isEmpty()) return false
         val keyToProfile = linkedMapOf<String, ProfileItem>()
         val rawConfigs = mutableMapOf<String, String>()
 
@@ -329,11 +332,12 @@ object AngConfigManager {
             parsed.rawConfig?.let { raw -> rawConfigs[key] = raw }
         }
 
-        MmkvManager.saveServerProfiles(
+        return MmkvManager.saveServerProfiles(
             profiles = keyToProfile,
             rawConfigs = rawConfigs,
             subscriptionId = subid,
             append = append,
+            protectSubscriptionShrink = protectSubscriptionShrink,
         )
     }
 
@@ -345,7 +349,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseCustomConfigServer(server: String?, subid: String, append: Boolean): Int {
+    private fun parseCustomConfigServer(server: String?, subid: String, append: Boolean, protectSubscriptionShrink: Boolean = false): Int {
         if (server == null) {
             return 0
         }
@@ -367,7 +371,12 @@ object AngConfigManager {
                             rawConfig = JsonUtil.toJsonPretty(srv) ?: "",
                         )
                     }
-                    commitProfiles(configs, subid, append)
+                    if (!commitProfiles(
+                        configs = configs,
+                        subid = subid,
+                        append = append,
+                        protectSubscriptionShrink = protectSubscriptionShrink,
+                    )) return 0
                     return configs.size
                 }
             } catch (e: ProfileStorageException) {
@@ -381,11 +390,12 @@ object AngConfigManager {
                 val config = CustomFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
+                if (!commitProfiles(
                     configs = listOf(ParsedProfile(config, server)),
                     subid = subid,
                     append = append,
-                )
+                    protectSubscriptionShrink = protectSubscriptionShrink,
+                )) return 0
                 return 1
             } catch (e: ProfileStorageException) {
                 throw e
@@ -398,11 +408,12 @@ object AngConfigManager {
                 val (config, rawOutbound) = CustomOutboundFmt.parse(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
+                if (!commitProfiles(
                     configs = listOf(ParsedProfile(config, rawOutbound)),
                     subid = subid,
                     append = append,
-                )
+                    protectSubscriptionShrink = protectSubscriptionShrink,
+                )) return 0
                 return 1
             } catch (e: ProfileStorageException) {
                 throw e
@@ -415,11 +426,12 @@ object AngConfigManager {
                 val config = WireguardFmt.parseWireguardConfFile(server)
                 config.subscriptionId = subid
                 config.description = generateDescription(config)
-                commitProfiles(
+                if (!commitProfiles(
                     configs = listOf(ParsedProfile(config, server)),
                     subid = subid,
                     append = append,
-                )
+                    protectSubscriptionShrink = protectSubscriptionShrink,
+                )) return 0
                 return 1
             } catch (e: ProfileStorageException) {
                 throw e
@@ -761,18 +773,18 @@ object AngConfigManager {
         val decoded = Utils.decode(server)
         var count = 0
         if (decoded.isNotBlank()) {
-            count = parseBatchConfig(decoded, subid, append)
+            count = parseBatchConfig(decoded, subid, append, protectSubscriptionShrink = true)
         }
         if (count <= 0) {
-            count = parseBatchConfig(server, subid, append)
+            count = parseBatchConfig(server, subid, append, protectSubscriptionShrink = true)
         }
         if (count <= 0) {
-            count = parseCustomConfigServer(server, subid, append)
+            count = parseCustomConfigServer(server, subid, append, protectSubscriptionShrink = true)
         }
         if (count <= 0) {
             val extracted = BunkerUniversalImporter.extractConfigs(server)
             if (extracted.isNotEmpty()) {
-                count = parseBatchConfig(extracted.joinToString("\n"), subid, append)
+                count = parseBatchConfig(extracted.joinToString("\n"), subid, append, protectSubscriptionShrink = true)
             }
         }
         return count

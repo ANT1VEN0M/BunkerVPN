@@ -25,6 +25,8 @@ import com.v2ray.ang.dto.entities.ServerAffiliationInfo
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.extension.isGroupType
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.flow.collectLatest
@@ -303,20 +305,59 @@ object MmkvManager {
      * @param rawConfigs Optional raw configuration payloads keyed by profile GUID.
      * @param subscriptionId The destination subscription ID.
      * @param append Whether to append to the existing group index.
+     * @param protectSubscriptionShrink Whether to reject suspicious remote subscription shrink.
+     * @return true when the batch was committed, false when the shrink guard rejected it.
      */
     internal fun saveServerProfiles(
         profiles: Map<String, ProfileItem>,
         rawConfigs: Map<String, String>,
         subscriptionId: String,
         append: Boolean,
-    ) {
-        if (profiles.isEmpty()) return
+        protectSubscriptionShrink: Boolean = false,
+    ): Boolean {
+        if (profiles.isEmpty()) return false
 
-        withProfileIndexLock {
+        return withProfileIndexLock {
             val replacedServers = if (append) {
                 emptyList()
+            } else if (protectSubscriptionShrink) {
+                val indexKey = serverListKey(subscriptionId)
+                val decodedIndex = ProfileReplacement.decodeExistingServerIndex(
+                    indexExists = mainStorage.containsKey(indexKey),
+                    rawJson = mainStorage.decodeString(indexKey),
+                )
+                if (decodedIndex == null) {
+                    Log.w(TAG, "Rejected subscription replacement because its existing server index is unreadable")
+                    return@withProfileIndexLock false
+                }
+                decodedIndex
             } else {
                 decodeServerList(subscriptionId).toList()
+            }
+            if (protectSubscriptionShrink && !append) {
+                val oldProfiles = replacedServers.map(::decodeServerConfig)
+                // An unreadable baseline makes the shrink ratio unknowable; do not overwrite it remotely.
+                if (oldProfiles.any { it == null }) {
+                    Log.w(TAG, "Rejected subscription replacement because an existing profile is unreadable")
+                    return@withProfileIndexLock false
+                }
+                val oldCount = oldProfiles.count { it?.configType?.isGroupType() == false }
+                val newServerProfiles = profiles.values.filterNot { it.configType.isGroupType() }
+                val newCount = newServerProfiles.size
+                // A successfully parsed single CUSTOM payload is a complete config, not a truncated node feed.
+                val singleConfigType = newServerProfiles.singleOrNull()?.configType
+                val isSingleCustomConfig = singleConfigType == EConfigType.CUSTOM ||
+                    singleConfigType == EConfigType.CUSTOM_OUTBOUND
+                if (ProfileReplacement.shouldRejectSubscriptionShrink(
+                        oldCount = oldCount,
+                        newCount = newCount,
+                        protectSubscriptionShrink = true,
+                        isSingleCustomConfig = isSingleCustomConfig,
+                    )
+                ) {
+                    Log.w(TAG, "Rejected suspicious subscription shrink: $oldCount -> $newCount server profiles")
+                    return@withProfileIndexLock false
+                }
             }
             val previousSelection = getSelectServer()
             val selectedProfile = if (!append &&
@@ -370,7 +411,7 @@ object MmkvManager {
                     "Failed to update selected profile",
                 )
             }
-            if (replacedServers.isEmpty()) return@withProfileIndexLock
+            if (replacedServers.isEmpty()) return@withProfileIndexLock true
 
             val protectedServer = replacementSelection ?: previousSelection
             val referencedByOtherGroups = decodeServersReferencedByOtherGroups(subscriptionId)
@@ -381,6 +422,7 @@ object MmkvManager {
                 serversReferencedByOtherGroups = referencedByOtherGroups,
             )
             removeProfilePayloads(removablePayloads)
+            true
         }
     }
 
