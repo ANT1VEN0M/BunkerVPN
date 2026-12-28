@@ -156,6 +156,14 @@ class ProfileReplacementTest {
     }
 
     @Test
+    fun `profile reorder must preserve index membership`() {
+        assertEquals(true, ProfileReplacement.hasSameServerIndexMembers(listOf("a", "b"), listOf("b", "a")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a", "b"), listOf("a")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a"), listOf("a", "c")))
+        assertEquals(false, ProfileReplacement.hasSameServerIndexMembers(listOf("a"), listOf("a", "a")))
+    }
+
+    @Test
     fun `strict index decoding distinguishes missing empty and corrupt indexes`() {
         assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(false, null))
         assertEquals(emptyList<String>(), ProfileReplacement.decodeExistingServerIndex(true, "[]"))
