@@ -140,6 +140,7 @@ fun SubSettingScreen(
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
     var discardRecoveryTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var showForceRemoveAllRecoveryDialog by remember { mutableStateOf(false) }
+    var showDiscardMalformedCleanupDialog by remember { mutableStateOf(false) }
     var forceWipeAcknowledged by remember { mutableStateOf(false) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
@@ -260,6 +261,14 @@ fun SubSettingScreen(
                             enabled = !isLoading,
                         ) {
                             Text(stringResource(R.string.action_retry_subscription_cleanup))
+                        }
+                        if (malformedSnapshotCleanupMarker && !snapshotCleanupStateUnreadable) {
+                            TextButton(
+                                onClick = { showDiscardMalformedCleanupDialog = true },
+                                enabled = !isLoading,
+                            ) {
+                                Text(stringResource(R.string.action_discard_malformed_cleanup_marker))
+                            }
                         }
                     }
                     ItemDivider()
@@ -485,6 +494,30 @@ fun SubSettingScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    if (showDiscardMalformedCleanupDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardMalformedCleanupDialog = false },
+            title = { Text(stringResource(R.string.title_discard_malformed_cleanup_marker)) },
+            text = { Text(stringResource(R.string.confirm_discard_malformed_cleanup_marker)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = {
+                        showDiscardMalformedCleanupDialog = false
+                        viewModel.discardMalformedSnapshotCleanupMarker()
+                    },
+                ) {
+                    Text(stringResource(R.string.action_discard_malformed_cleanup_marker))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardMalformedCleanupDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 
