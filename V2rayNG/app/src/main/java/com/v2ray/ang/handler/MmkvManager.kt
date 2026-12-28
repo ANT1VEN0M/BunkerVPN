@@ -1053,7 +1053,7 @@ object MmkvManager {
         } else {
             emptyList()
         }
-        if (ProfileReplacement.hasEmptyServerIndexId(allKeys, KEY_SUB_SERVER_PREFIX)) {
+        if (ProfileReplacement.hasEmptyServerIndexId(allKeys.asList(), KEY_SUB_SERVER_PREFIX)) {
             throw ProfileStorageException("Cannot migrate with a malformed empty subscription server-index ID")
         }
         val indexedIds = allKeys
