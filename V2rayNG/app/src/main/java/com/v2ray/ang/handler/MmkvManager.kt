@@ -175,15 +175,30 @@ object MmkvManager {
             .toSet()
     }
 
-    /** A cleanup marker without an ID is malformed and cannot be retried automatically. */
-    fun hasMalformedSnapshotCleanupMarker(): Boolean = withProfileIndexLock {
+    data class PendingSnapshotCleanupState(
+        val subscriptionIds: Set<String>,
+        val hasMalformedMarker: Boolean,
+    )
+
+    /** Read both cleanup-journal views atomically under the shared profile-index lock. */
+    fun getPendingSnapshotCleanupState(): PendingSnapshotCleanupState = withProfileIndexLock {
         val keys = mainStorage.allKeys()
             ?: throw ProfileStorageException("Cannot enumerate subscription cleanup journals")
-        keys.any {
-            it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) &&
+        val matching = keys.filter { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+        PendingSnapshotCleanupState(
+            subscriptionIds = matching
+                .map { it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) }
+                .filter { it.isNotBlank() }
+                .toSet(),
+            hasMalformedMarker = matching.any {
                 it.removePrefix(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX).isBlank()
-        }
+            },
+        )
     }
+
+    /** A cleanup marker without an ID is malformed and cannot be retried automatically. */
+    fun hasMalformedSnapshotCleanupMarker(): Boolean =
+        getPendingSnapshotCleanupState().hasMalformedMarker
 
     /** Safe, non-secret state label for the recovery UI. */
     fun getPendingRemoveAllRecoveryState(): String? = withProfileIndexLock {
@@ -2456,6 +2471,13 @@ object MmkvManager {
                 mainStorage.encode(KEY_SUB_IDS, JsonUtil.toJson(mergedOrder)),
                 "Failed to save subscription index",
             )
+            val verifiedOrder = ProfileReplacement.decodeExistingServerIndex(
+                indexExists = mainStorage.containsKey(KEY_SUB_IDS),
+                rawJson = mainStorage.decodeString(KEY_SUB_IDS),
+            )
+            if (verifiedOrder != mergedOrder) {
+                throw ProfileStorageException("Subscription index read-back verification failed")
+            }
         }
     }
 
