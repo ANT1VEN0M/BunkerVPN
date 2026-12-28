@@ -362,3 +362,13 @@ Remaining audit items are not claimed as resolved by these changes:
 - Pending subscription-deletion journals are now surfaced in the subscription UI and can be retried there. A malformed cleanup marker with an empty subscription suffix is surfaced as an explicit warning, but cannot be repaired automatically; it remains fail-closed and requires a deliberate recovery procedure.
 - The full Android instrumentation matrix (MMKV multi-process locking, process-kill boundaries, Keystore concurrency, and backup/restore races) remains required. JVM tests and APK compilation do not prove these platform behaviours.
 - CI must pass on the final exact PR head, not merely on an earlier source commit.
+
+
+### Follow-up from independent audit of HEAD 8e4b5dab
+
+- Cleanup journal IDs and malformed-marker state are now read together under one profile-index lock, preventing a mixed UI snapshot.
+- An unreadable cleanup-journal enumeration is represented as an explicit error state, not as a fake subscription ID.
+- Cleanup Retry now rejects duplicate launches and rethrows coroutine cancellation instead of reporting cancellation as an ordinary cleanup failure. The UI disables the action while loading.
+- Subscription order publication now reads back and strictly decodes `SUB_IDS`; a successful MMKV encode return without the expected persisted value is treated as failure.
+
+Still unresolved: Backup/Restore uses whole-MMKV backup/restore APIs outside a process-wide quiescence protocol. A marker check or the current profile-index lock alone cannot make file replacement safe while other app processes or writers remain active. This remains a HIGH finding. Do not treat this PR as merge-ready until a defensible cross-process quiescence/rollback design and Android instrumentation tests exist. The proposed process-list check alone is not sufficient proof that all writers have stopped.
