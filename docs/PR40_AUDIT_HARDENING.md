@@ -337,3 +337,8 @@ Legacy boolean cleanup recovery now attempts to reconstruct the original GUID se
 The public server-index persistence helper rejects blank and duplicate GUIDs. The public reorder/update path performs strict decoding of the currently stored index before publishing a new list, so a present but malformed index is not treated as an empty bucket.
 
 Pure JVM tests cover malformed empty-suffix keys, cleanup-marker detection, and invalid index values. These tests do not establish native MMKV behavior. Android instrumentation remains required for multi-process visibility, actual corruption/CRC recovery, process termination during emergency wipe and subscription deletion, and Keystore access.
+
+
+### Validation gate after the latest remediation
+
+The source-level fixes above are present on the PR head, but this PR remains **Draft / NOT READY** until CI completes on the exact current head and the Android instrumentation matrix is run. In particular, pure JVM tests cannot prove MMKV multi-process locking, crash consistency, or Android Keystore behavior. Do not treat the emergency recovery path as a substitute for preserving a device backup before testing.
