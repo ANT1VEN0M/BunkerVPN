@@ -1874,7 +1874,10 @@ object MmkvManager {
             val markerKeys = mainStorage.allKeys()
                 ?: throw ProfileStorageException("Cannot inspect recovery markers before orphan cleanup")
             if (KEY_REMOVE_ALL_PENDING in markerKeys ||
-                markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX) } ||
+                ProfileReplacement.hasPendingSubscriptionCleanup(
+                    markerKeys.asList(),
+                    KEY_SUBSCRIPTION_SNAPSHOT_CLEANUP_PREFIX,
+                ) ||
                 markerKeys.any { it.startsWith(KEY_SUBSCRIPTION_RESTORE_PREFIX) &&
                     !it.endsWith("_BACKUP_READY") && !it.endsWith("_APPLIED") }
             ) {
