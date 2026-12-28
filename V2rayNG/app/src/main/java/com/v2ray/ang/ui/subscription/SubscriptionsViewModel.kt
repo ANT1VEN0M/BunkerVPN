@@ -180,6 +180,20 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
         }
     }
 
+    fun discardMalformedSnapshotCleanupMarker() {
+        launchLoading {
+            val discarded = withContext(Dispatchers.IO) {
+                MmkvManager.discardMalformedSnapshotCleanupMarker()
+            }
+            if (discarded) {
+                toastSuccess(R.string.toast_malformed_cleanup_marker_discarded)
+            } else {
+                toastError(R.string.toast_malformed_cleanup_marker_discard_failed)
+            }
+            reload()
+        }
+    }
+
     fun retryPendingRemoveAllRecovery() {
         launchLoading {
             val recovered = withContext(Dispatchers.IO) {
