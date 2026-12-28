@@ -371,9 +371,10 @@ object MmkvManager {
                                 rawJson = mainStorage.decodeString(legacyIndexKey),
                             ) ?: throw ProfileStorageException("Cannot inspect legacy deletion index")
                             if (legacyIndex.isEmpty()) {
-                                throw ProfileStorageException("Legacy deletion marker has no recoverable original GUID list")
-                            }
-                            legacyIndex
+                                // Recover only from payloads that explicitly identify this
+                                // subscription. Unknown/corrupt payloads abort and remain intact.
+                                recoverLegacySubscriptionServerListLocked(subscriptionId)
+                            } else legacyIndex
                         } else {
                             throw ProfileStorageException("Cannot roll back deletion with an unreadable cleanup journal")
                         }
@@ -2022,6 +2023,26 @@ object MmkvManager {
      *
      * @param subid The subscription ID.
      */
+    /**
+     * Reconstructs a legacy subscription's GUID list only from readable payloads that
+     * explicitly name that subscription. Any unreadable payload makes ownership uncertain,
+     * so preserve the cleanup marker and abort instead of guessing or deleting data.
+     * Caller must hold the profile-index lock.
+     */
+    private fun recoverLegacySubscriptionServerListLocked(subscriptionId: String): List<String> {
+        val profileIds = profileFullStorage.allKeys()
+            ?: throw ProfileStorageException("Cannot enumerate profile payloads for legacy subscription recovery")
+        val owned = mutableListOf<String>()
+        profileIds.forEach { guid ->
+            val profile = decodeServerConfig(guid)
+                ?: throw ProfileStorageException("Cannot determine ownership of unreadable profile payload $guid")
+            if (getSubscriptionId(profile.subscriptionId) == subscriptionId) {
+                owned.add(guid)
+            }
+        }
+        return owned
+    }
+
     fun removeSubscription(subid: String) {
         withProfileIndexLock {
             val normalizedId = getSubscriptionId(subid)
@@ -2054,8 +2075,10 @@ object MmkvManager {
                 if (markerValue == null) {
                     // Only the historical boolean marker is eligible for the legacy fallback.
                     // An unreadable value of any other type must not silently lose original GUIDs.
-                    if (mainStorage.decodeBool(cleanupMarkerKey, false)) indexServerList
-                    else throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
+                    if (mainStorage.decodeBool(cleanupMarkerKey, false)) {
+                        if (indexServerList.isNotEmpty()) indexServerList
+                        else recoverLegacySubscriptionServerListLocked(normalizedId)
+                    } else throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
                 } else {
                     ProfileReplacement.decodeExistingServerIndex(true, markerValue)
                         ?: throw ProfileStorageException("Cannot resume deletion with an unreadable cleanup marker")
