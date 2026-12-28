@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -136,6 +137,7 @@ fun SubSettingScreen(
     var restoreTarget by remember { mutableStateOf<SnapshotRestoreTarget?>(null) }
     var discardRecoveryTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
     var showForceRemoveAllRecoveryDialog by remember { mutableStateOf(false) }
+    var forceWipeAcknowledged by remember { mutableStateOf(false) }
     val confirmRemove = MmkvManager.decodeSettingsBool(AppConfig.PREF_CONFIRM_REMOVE, false)
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -199,7 +201,10 @@ fun SubSettingScreen(
                             pendingRemoveAllRecoveryState == "UNKNOWN" ||
                             removeAllRecoveryRetryFailed
                         ) {
-                            TextButton(onClick = { showForceRemoveAllRecoveryDialog = true }) {
+                            TextButton(onClick = {
+                                forceWipeAcknowledged = false
+                                showForceRemoveAllRecoveryDialog = true
+                            }) {
                                 Text(
                                     text = stringResource(R.string.action_force_complete_remove_all_recovery),
                                     color = MaterialTheme.colorScheme.error,
@@ -435,14 +440,37 @@ fun SubSettingScreen(
 
     if (showForceRemoveAllRecoveryDialog) {
         AlertDialog(
-            onDismissRequest = { showForceRemoveAllRecoveryDialog = false },
+            onDismissRequest = {
+                showForceRemoveAllRecoveryDialog = false
+                forceWipeAcknowledged = false
+            },
             title = { Text(stringResource(R.string.title_force_remove_all_recovery)) },
-            text = { Text(stringResource(R.string.confirm_force_remove_all_recovery)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.confirm_force_remove_all_recovery))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        stringResource(R.string.warning_retry_remove_all_recovery_first),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = forceWipeAcknowledged,
+                            onCheckedChange = { forceWipeAcknowledged = it },
+                        )
+                        Text(stringResource(R.string.label_acknowledge_force_remove_all_recovery))
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    showForceRemoveAllRecoveryDialog = false
-                    onForceCompleteRemoveAllRecovery()
-                }) {
+                TextButton(
+                    enabled = forceWipeAcknowledged,
+                    onClick = {
+                        showForceRemoveAllRecoveryDialog = false
+                        forceWipeAcknowledged = false
+                        onForceCompleteRemoveAllRecovery()
+                    }
+                ) {
                     Text(
                         text = stringResource(R.string.action_force_complete_remove_all_recovery),
                         color = MaterialTheme.colorScheme.error,
@@ -450,7 +478,10 @@ fun SubSettingScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showForceRemoveAllRecoveryDialog = false }) {
+                TextButton(onClick = {
+                    showForceRemoveAllRecoveryDialog = false
+                    forceWipeAcknowledged = false
+                }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             }
