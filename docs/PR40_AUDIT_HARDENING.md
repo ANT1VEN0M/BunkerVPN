@@ -359,6 +359,6 @@ The independent read-only audit identified a test compilation failure and additi
 Remaining audit items are not claimed as resolved by these changes:
 
 - Backup/restore still needs a process-safe transaction design; a simple preflight marker check is insufficient to close the race with other app processes.
-- Recovery-marker visibility in the UI and malformed empty-suffix marker handling need explicit UX/recovery treatment.
+- Pending subscription-deletion journals are now surfaced in the subscription UI and can be retried there. A malformed cleanup marker with an empty subscription suffix is surfaced as an explicit warning, but cannot be repaired automatically; it remains fail-closed and requires a deliberate recovery procedure.
 - The full Android instrumentation matrix (MMKV multi-process locking, process-kill boundaries, Keystore concurrency, and backup/restore races) remains required. JVM tests and APK compilation do not prove these platform behaviours.
 - CI must pass on the final exact PR head, not merely on an earlier source commit.
