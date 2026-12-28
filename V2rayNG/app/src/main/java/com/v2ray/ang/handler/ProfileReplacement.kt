@@ -25,10 +25,16 @@ internal object ProfileReplacement {
         if (!indexExists) return emptyList()
         if (rawJson.isNullOrBlank()) return null
 
-        val decoded = runCatching {
-            com.google.gson.Gson().fromJson(rawJson, Array<String>::class.java)?.toList()
+        val parsed = runCatching {
+            com.google.gson.JsonParser.parseString(rawJson)
         }.getOrNull() ?: return null
+        if (!parsed.isJsonArray) return null
 
+        val decoded = mutableListOf<String>()
+        for (element in parsed.asJsonArray) {
+            if (!element.isJsonPrimitive || !element.asJsonPrimitive.isString) return null
+            decoded.add(element.asString)
+        }
         if (!isValidServerIndex(decoded)) return null
         return decoded
     }
